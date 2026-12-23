@@ -1,0 +1,12 @@
+{
+  "name": "ynu-campus-offline",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && python3 build.py"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "@types/three": "0.160.0"
+  }
+}

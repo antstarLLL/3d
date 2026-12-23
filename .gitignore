@@ -1,0 +1,7 @@
+node_modules/
+*.tsbuildinfo
+/云南大学呈贡校区.tmp
+
+# Local reference material and scratch file
+/5566e113d7b5b870d42a4f6a9d48cf7f.mp4
+/新建文档.txt
