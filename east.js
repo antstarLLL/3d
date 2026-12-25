@@ -101,46 +101,47 @@ const glassFaces=[]
 // courses straight around the corners and extrude a shallow bevel in the normal.
 const gymLight={value:0}
 const gymBrick=new T.MeshStandardMaterial({roughness:.89,metalness:0})
-const gymRoof=new T.MeshStandardMaterial({roughness:.63,metalness:.09})
+const gymRoof=new T.MeshStandardMaterial({roughness:.57,metalness:.15})
 const gymTrim=new T.MeshStandardMaterial({roughness:.42,metalness:.38})
 for(const m of [gymBrick,gymTrim,gymRoof])m.userData.castShadow=true
 gymBrick.onBeforeCompile=shader=>{
+  cloudLighting(shader,'realP')
   shader.uniforms.accentLight=facadeLight
-  shader.uniforms.masonNoise={value:fineNoise}
+  brickFinish.bind(shader)
   shader.vertexShader='varying vec3 realP;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-    realP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+    realP=transformed;
+    #ifdef USE_INSTANCING
+      realP=(instanceMatrix*vec4(realP,1.)).xyz;
+    #endif
+    realP=(modelMatrix*vec4(realP,1.)).xyz;
     #include <project_vertex>`)
-  shader.fragmentShader='varying vec3 realP; uniform float accentLight; uniform sampler2D masonNoise;\n'+shader.fragmentShader
+  shader.fragmentShader=brickRelief+'varying vec3 realP; uniform float accentLight;\n'+shader.fragmentShader
     .replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 p=mat2(.90602,.42322,-.42322,.90602)*(realP.xz+vec2(973.,357.));
       vec3 worldNorm=inverseTransformDirection(normalize(vNormal),viewMatrix);
       vec2 wallNorm=mat2(.90602,.42322,-.42322,.90602)*worldNorm.xz;
-      vec2 tile=vec2(dot(p,vec2(wallNorm.y,-wallNorm.x)),realP.y)/vec2(.43,.19);
-      vec2 grad=max(fwidth(tile),vec2(.001));
-      tile.x+=.5*mod(floor(tile.y),2.);
-      vec2 edge=abs(fract(tile)-.5);
-      // Integrate thin mortar joints over the pixel footprint to avoid moiré.
-      vec2 gap=vec2(.025,.043);
-      vec2 halfPixel=.5*grad;
-      vec2 d=.5-edge;
-      vec2 overlap=max(vec2(0.),min(d+halfPixel,gap)-max(d-halfPixel,-gap));
-      vec2 line=mix(overlap/grad,2.*gap,smoothstep(.24,.76,grad));
-      float visible=1.-smoothstep(.38,1.5,grad.x);
-      float joint=1.-(1.-line.x)*(1.-line.y);
-      vec4 grain=texture2D(masonNoise,tile/168.);
-      float clay=texture2D(masonNoise,(floor(tile)+.5)/512.).r;
-      float age=1.+(clay-.5)*.235*visible+dot(grain-.5,vec4(.12,.05,.07,.09));
+      vec2 wall=vec2(dot(p,vec2(wallNorm.y,-wallNorm.x)),realP.y);
+      vec2 tile=wall/vec2(.43,.19);
+      vec3 relief=vec3(0.,0.,1.);
+      float age=1.;
       // Rain streaks start below the coping. Variation follows the joints
       // and fades before a wall is too far away to resolve individual bricks.
-      vec4 run=texture2D(masonNoise,vec2(tile.x*.024,tile.y*.0014));
+      vec4 run=texture2D(wallNoise,vec2(tile.x*.024,tile.y*.0014));
       float drip=smoothstep(.42,.82,run.g*.48+run.b*.52);
       float damp=exp(-abs(realP.y-1.)*.72);
       float edgeWash=exp(-abs(realP.y-21.88)*.47);
-      age*=1.-drip*(.19*edgeWash+.23*damp+.042);
+      if(abs(worldNorm.y)<.34){
+        relief=firedBrick(diffuseColor.rgb,wall,vec2(.322,.112),worldNorm,normalize(cameraPosition-realP),edgeWash+damp);
+        brickFoot(diffuseColor.rgb,wall,realP.y-1.037);
+      }
+      age*=1.-drip*(.09*edgeWash+.11*damp+.042);
+      vec4 worn=texture2D(wallNoise,vec2(tile.x*.0019,tile.y*.0037));
+      float patina=.55*worn.b+.45*worn.a;
+      age*=.89+.49*(patina-.5);
+      age*=1.-.25*drip*exp(-realP.y*.24);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.133,.086),.16*patina);
       diffuseColor.rgb*=age;
-      diffuseColor.rgb+=vec3(.041,.017,.009)*(clay-.5)*visible;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.067,.05),joint*.74);
       float ao=1.-.26*exp(-abs(realP.y-21.85)*2.3)-.32*exp(-realP.y*1.3);
       float side=abs(p.y);
       float reveal=min(abs(side-14.),abs(side-44.));
@@ -158,30 +159,35 @@ gymBrick.onBeforeCompile=shader=>{
       diffuseColor.rgb*=ao;
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      vec2 bevel=sign(fract(tile)-.5)*line*(1.-line)*(1.-smoothstep(.06,.32,grad));
-      vec3 tangent=normalize(cross(vec3(.0001,1.,0.),worldNorm));
-      vec3 perturb=bevel.x*tangent+vec3(0,bevel.y,0);
-      normal=normalize(normal+mat3(viewMatrix)*perturb*.68*visible);
+      normal=reliefNormal(normal,worldNorm,relief.xy);
+      roughnessFactor=clamp(roughnessFactor*relief.z,.12,1.);
     `).replace('#include <opaque_fragment>',`
       float span=abs(p.y);
-      float radius=1.95+.28*realP.y;
+      float radius=1.05+.37*realP.y;
       float lamps=exp(-pow(abs(span-18.2)/radius,2.))+exp(-pow(abs(span-40.1)/radius,2.));
-      float light=(.18+.82*lamps)*exp(-realP.y*.098)*smoothstep(0.,1.,realP.y);
-      float archHead=exp(-abs(realP.y-20.2)*1.32)*.37;
-      float portal=(1.-smoothstep(5.,9.,span))*smoothstep(27.,36.,-p.x);
-      float door=portal*(.37*exp(-abs(realP.y-3.8)*.82)+.23*exp(-abs(realP.y-12.2)*1.11));
-      float sideLight=behind*(.36+.21*cos((p.x+1.2)*.92))*exp(-abs(realP.y-6.84)*.24);
+      float front=smoothstep(32.,36.8,-p.x);
+      float light=lamps*exp(-realP.y*.111)*smoothstep(.1,1.65,realP.y);
+      float portal=(1.-smoothstep(6.2,8.15,span))*smoothstep(28.,37.,-p.x);
+      float door=portal*(.22*exp(-abs(realP.y-5.48)*1.31)+.16*exp(-abs(realP.y-12.37)*1.32));
+      float courtFace=1.-smoothstep(.12,1.45,abs(span-14.));
+      float galleryLight=.19+.12*cos((p.x+3.98)*.977);
+      float sideLight=courtFace*galleryLight*(exp(-abs(realP.y-6.5)*.41)+exp(-abs(realP.y-12.42)*.5));
       outgoingLight+=accentLight*(diffuseColor.rgb+vec3(.068,.10,.08))*vec3(2.07,1.15,.39)*
-        (light*recessed+door+sideLight+archHead*(.28+.42*recessed));
+        (1.38*light*front+door+sideLight);
       #include <opaque_fragment>`)
 }
 // Use the same grain scale on each repeated facade module.
 CampusRender.finishSurface(gymBrick,'masonry',1.28,.42)
 CampusRender.finishSurface(gymTrim,'metal',1.22,.15)
 gymRoof.onBeforeCompile=shader=>{
+  cloudLighting(shader)
   shader.uniforms.roofGrain={value:fineNoise}
   shader.vertexShader='varying vec2 deck;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-    vec3 realP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+    vec3 realP=transformed;
+    #ifdef USE_INSTANCING
+      realP=(instanceMatrix*vec4(realP,1.)).xyz;
+    #endif
+    realP=(modelMatrix*vec4(realP,1.)).xyz;
     deck=mat2(.90602,.42322,-.42322,.90602)*(realP.xz+vec2(973.,357.));
     #include <project_vertex>`)
   shader.fragmentShader='varying vec2 deck; uniform sampler2D roofGrain;\n'+shader.fragmentShader
@@ -191,26 +197,41 @@ gymRoof.onBeforeCompile=shader=>{
       float panel=deck.x/.7;
       float fw=max(.004,fwidth(panel));
       float folded=abs(fract(panel+.5)-.5);
-      float seam=1.-smoothstep(.006,.029+fw*.56,folded);
+      float fixedSeam=1.-step(.1,mod(floor(panel+.5),5.));
+      float seam=1.-smoothstep(.006,.029+.043*fixedSeam+fw*.56,folded);
       float resolve=1.-smoothstep(.24,1.15,fw);
       float runoff=texture2D(roofGrain,vec2(panel*.021,deck.y*.004)).b;
       float salt=texture2D(roofGrain,vec2((floor(panel)+.5)/512.,.4)).r;
       float rim=min(abs(abs(deck.y)-44.),abs(abs(deck.x)-37.));
-      float occlusion=1.-.25*exp(-rim*1.8);
-      diffuseColor.rgb*=occlusion*(.87+.18*(salt-.5)+.18*(runoff-.5)-resolve*.28*seam);
+      float innerEdge=abs(abs(deck.y)-14.);
+      float occlusion=1.-.19*exp(-rim*2.)-.14*exp(-innerEdge*2.3)*(1.-smoothstep(11.8,13.,deck.x));
+      diffuseColor.rgb*=occlusion*(.92+.18*(salt-.5)+.24*(runoff-.5)-resolve*(.24+.17*fixedSeam)*seam);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+.16*(runoff-.5)+.065*seam,.38,.81);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      float flute=resolve*(.051*sin(panel*6.283)+.48*seam*sign(fract(panel+.5)-.5));
+      float flute=resolve*(.051*sin(panel*6.283)+(.39+.22*fixedSeam)*seam*sign(fract(panel+.5)-.5));
       normal=normalize(normal+flute*mat3(viewMatrix)*vec3(.906,0.,-.423));
     `)
 }
 CampusRender.finishSurface(gymRoof,'metal',2.3,.11)
 const gymGlass=new T.MeshStandardMaterial({color:0x405662,metalness:.42,roughness:.165,envMapIntensity:.62})
-function gymPane(x,y,z,w,h){
-  part('plane',0xdce8eb,x,y,z,w,h,1,0,gymGlass)
+// Match the unit plane's positions and UVs so the arched lights can share its glazing shader.
+{
+  const glass=new T.BufferGeometry(),positions=[0,-.5,0],uvs=[.5,0],indices=[]
+  for(let i=0;i<=20;i++){
+    const a=i*PI/20,x=.5*cos(a),y=sin(a)
+    positions.push(x,y-.5,0);uvs.push(x+.5,y)
+    if(i>0)indices.push(0,i,i+1)
+  }
+  glass.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  glass.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  glass.setIndex(indices);glass.computeVertexNormals()
+  forms.gymArchGlass=glass
+}
+function gymPane(x,y,z,w,h,shape='plane'){
+  part(shape,0xdce8eb,x,y,z,w,h,1,0,gymGlass)
 }
 // East gym. The 2024 completion photograph shows recessed bays behind
 // a straight parapet. The arches sit inside the masonry, below the roof.
@@ -233,6 +254,7 @@ function gymInscription(){
   const [u,v]=world(33.12,44.12)
   text.position.set(u,12.26,v);text.rotation.y=angle
   scene.add(text)
+  hallModel.signs.push(text)
 }
 function gymnasium(){
   const clay=0xad5e4a,trim=0x404851,buff=0xd4bb87,glassFrame=0x253641
@@ -243,19 +265,44 @@ function gymnasium(){
     if(color===buff||color===0xc7baa7||color===0xbcb6a7||color===0xb9b3a3)material=stoneFinish
     part('box',color,x,y,z,w,h,d,a,material)
   }
+  function stoneArch(y,r){
+    const outer=r+.42,sections=16
+    for(let j=0;j<sections;j++){
+      const start=j*PI/sections,end=(j+1)*PI/sections
+      const a=start+(j===0?0:.0025),b=end-(j===sections-1?0:.0025)
+      const point=(angle,radius,z)=>[radius*cos(angle),y+radius*sin(angle),z]
+      const innerA=point(a,r+.026,.235),outerA=point(a,outer-.023,.235)
+      const innerB=point(b,r+.026,.235),outerB=point(b,outer-.023,.235)
+      const throatA=point(a,r,.193),throatB=point(b,r,.193)
+      const rimA=point(a,outer,.198),rimB=point(b,outer,.198)
+      const backInnerA=point(a,r,-.615),backInnerB=point(b,r,-.615)
+      const backOuterA=point(a,outer,-.615),backOuterB=point(b,outer,-.615)
+      const tone=j%5===2?0xcbb17f:buff
+      quad(tone,innerA,outerA,outerB,innerB)
+      quad(0xc2aa7c,throatA,innerA,innerB,throatB)
+      quad(0xd8c195,outerA,rimA,rimB,outerB)
+      quad(0xb79a69,backInnerA,throatA,throatB,backInnerB)
+      quad(0xbca478,rimA,backOuterA,backOuterB,rimB)
+      quad(0xb99d70,innerA,backInnerA,backOuterA,outerA)
+      quad(0xb99d70,outerB,backOuterB,backInnerB,innerB)
+      quad(0xa78e67,point(start,r,.166),point(start,outer,.166),point(end,outer,.166),point(end,r,.166))
+    }
+  }
   // One deeply set window module. Only alternate bays on the long face
   // have ochre surrounds. Both bays on the end walls have them.
   function bay(x,arched,blind=false){
     frame(x,0,0,()=>{
       box(0x4d4540,0,11,-.83,6.58,19.6,.24)
       box(0x453d3b,0,19.01,-.64,6.56,2.64,.18)
-      for(let i=0;i<8;i++)box(0x655b56,0,18.13+.31*i,-.5,6.46,.093,.24)
+      for(let i=0;i<8;i++)part('box',0x595958,0,18.13+.31*i,-.49,6.42,.078,.285,0,gymTrim,.22)
+      for(const side of sides)box(trim,side*3.19,19.22,-.46,.09,2.56,.29)
       for(const sign of sides)box(0x60372d,sign*2.89,10.36,-.52,.28,18.62,.63)
       const w=arched?3.86:4.53
-      for(const level of [3.53,11.76]){
-        const h=level<6?4.61:8.8
+      for(const level of [3.53,arched?11.895:11.76]){
+        const h=level<6?4.61:arched?9.07:8.8
         box(glassFrame,0,level,-.57,w+.23,h+.19,.35)
-        for(const k of [-1,1])gymPane(k*w/4,level,-.306,w/2-.092,h)
+        const clerestory=blind&&level>6
+        for(const k of sides)gymPane(k*w/4,clerestory?15.52:level,-.306,w/2-.092,clerestory?1.82:h)
         for(const f of [-.5,-.25,0,.25,.5])box(trim,f*w,level,-.27,.075,h+.15,.14)
         for(let j=1;j<=3;j++)box(trim,0,level-h/2+j*h/4,-.25,w,.085,.17)
         // Narrow glazing rebates catch the light separately from the deep jamb.
@@ -266,8 +313,19 @@ function gymnasium(){
         box(trim,0,level-h/2-.045,-.13,w+.2,.09,.5)
       }
       for(const side of sides){
-        box(arched?buff:trim,side*(w/2+.23),3.5,-.34,.42,5.07,.78)
-        box(arched?buff:trim,side*(w/2+.23),11.74,-.34,.44,9.81,.78)
+        const jamb=side*(w/2+.23)
+        for(const [base,top,courses,width] of [[.965,6.035,3,.42],[6.835,16.645,5,.44]]){
+          if(!arched){
+            box(trim,jamb,(base+top)/2,-.34,width,top-base,.78)
+            continue
+          }
+          const course=(top-base)/courses
+          box(0xa5885f,jamb,(base+top)/2,-.41,width-.035,top-base,.82,0,stoneFinish)
+          for(let j=0;j<courses;j++){
+            const color=j===2?0xceb480:buff
+            box(color,jamb,base+(j+.5)*course,-.34,width,course-.029,.78,0,stoneFinish)
+          }
+        }
       }
       box(arched?buff:trim,0,6.46,-.33,w+.78,1.36,.61)
       for(const y of [1.08,4.12,5.93,7.15]){
@@ -276,11 +334,8 @@ function gymnasium(){
       }
       if(arched){
         const r=1.96
-        for(let j=0;j<20;j++){
-          const a=j*PI/20,b=(j+1)*PI/20
-          triangle(0x273944,[0,16.43,-.33],[r*cos(a),16.43+r*sin(a),-.33],[r*cos(b),16.43+r*sin(b),-.33])
-        }
-        arch(0,16.43,-.19,r,.42,.85,buff)
+        gymPane(0,16.43+r*.5,-.306,r*2,r,'gymArchGlass')
+        stoneArch(16.43,r)
         arch(0,16.43,.255,1.83,.084,.13,trim)
         for(let j=0;j<24;j++){
           const a=j*PI/12,b=(j+1)*PI/12
@@ -290,23 +345,22 @@ function gymnasium(){
         box(trim,0,16.63,-.02,.11,3.45,.15)
         box(trim,0,16.38,-.01,3.84,.12,.12)
         if(blind){
-          box(buff,0,10.95,-.03,3.86,7.37,.31)
-          // Cast-stone spandrels, recessed vertical beds and a drip profile.
-          for(const side of sides){
-            box(0xb19568,side*1.73,11.99,.14,.04,4.84,.03)
-            box(0xf3dcab,side*1.68,11.99,.16,.054,4.84,.075)
+          // The cast-stone infill is set behind the pilasters, with open shadow joints between courses.
+          box(0x76634d,0,10.95,-.105,3.9,7.38,.19)
+          const joints=[7.28,9.14,10.98,12.8,14.62]
+          const panels=[0xb7a082,0xbeaa8e,0xb5a086,0xc3ad8b]
+          for(let j=0;j<panels.length;j++){
+            const base=joints[j],top=joints[j+1]
+            box(panels[j],0,(base+top)*.5,.033,3.55,top-base-.074,.15,0,stoneFinish)
+            box(0xc9b499,0,top-.065,.101,3.55,.058,.055,0,stoneFinish)
           }
-          for(const level of [8.33,11.13,12.91,14.46]){
-            box(0x9e8056,0,level,.144,3.64,.032,.035)
-            box(0xe2caa1,0,level+.038,.167,3.64,.046,.058)
-          }
           for(const side of sides){
-            box(0xb89f67,side*1.86,11.04,.16,.098,7.07,.11)
+            box(0xb79d75,side*1.86,10.95,.107,.1,7.36,.21,0,stoneFinish)
             box(0x464944,side*2.73,10.96,-.49,.64,6.98,.21)
             for(const y of [8.29,10.11,12.04,14])box(trim,side*2.73,y,-.33,.68,.058,.09)
           }
-          box(0xf3dca1,0,9.43,.16,3.96,.16,.21)
-          box(0xf3dca1,0,14.59,.16,3.96,.16,.21)
+          box(0xc0a887,0,7.33,.13,3.89,.13,.23,0,stoneFinish)
+          box(0xcbb695,0,14.61,.16,3.9,.14,.27,0,stoneFinish)
         }
       }else{
         box(trim,0,16.52,-.12,5.61,.23,.94)
@@ -318,15 +372,28 @@ function gymnasium(){
     // Continuous brick piers return into each deep reveal.
     const spacing=ends?7.8:7.06, opening=ends?6.46:5.91
     const edge=(span-(n-1)*spacing-opening)/2
-    for(const s of sides)box(clay,s*(span-edge)/2,10.9,-.63,edge,21.76,1.26)
-    box(clay,0,20.91,-.63,span,2.57,1.26)
+    const jointInset=ends?2.16:.71
+    for(const s of sides){
+      const joint=s*(span/2-jointInset),gap=.05
+      box(clay,s*(span/2-jointInset/2+gap/4),11.1075,-.63,jointInset-gap/2,22.175,1.26)
+      box(clay,s*(span/2-(edge+jointInset)/2-gap/4),11.1075,-.63,edge-jointInset-gap/2,22.175,1.26)
+      box(0x65564d,joint,11.45,-.045,gap+.013,21.09,.037)
+    }
+    // Continue the movement joints through the facing brick below the coping.
+    box(clay,0,20.91,-.63,span-2*edge,2.57,1.26)
     box(0x9b8b7c,0,.49,-.6,span,1,1.23)
     box(0xbcb4a6,0,.91,.035,span,.12,.2)
     // Thin flashing below the parapet and the recessed bay heads.
     box(trim,0,22.05,.025,span,.075,.14)
     box(0x666e71,0,22.29,.294,span,.042,.1,0,gymTrim)
+    box(0x393f42,0,21.884,.116,span,.068,.236,0,gymTrim)
+    box(0x798083,0,21.844,.205,span,.035,.101,0,gymTrim)
     box(0x53473d,0,1.021,.037,span,.032,.054)
-    for(let i=-span/2+1;i<span/2;i+=1.46)box(0x746e66,i,.51,.024,.022,.75,.03)
+    const blocks=Math.round(span/1.46),block=span/blocks
+    for(let j=0;j<blocks;j++){
+      const x=(j+.5-blocks/2)*block
+      box(j%7===3?0xb2a495:0xb9ac9c,x,.479,.028,block-.036,.757,.09,0,stoneFinish)
+    }
     if(!ends&&span>70){
       for(const side of sides){
         const px=side*35.76
@@ -342,6 +409,21 @@ function gymnasium(){
       bay(x,ends||k%2===0,ends)
     }
   }
+  function galleryRail(x,z,angle,y,length){
+    frame(x,z,angle,()=>{
+      box(trim,0,y+1.17,0,length,.092,.13)
+      box(0x858d8f,0,y+1.225,0,length,.025,.106,0,gymTrim)
+      box(trim,0,y+.37,0,length,.064,.08)
+      const intervals=Math.ceil(length/1.15)
+      for(let j=0;j<=intervals;j++){
+        const pos=(j/intervals-.5)*(length-.12)
+        const support=j===intervals||j%3===0
+        box(trim,pos,y+.713,0,support?.096:.052,support?.966:.86,support?.102:.051)
+        if(support)box(0x62696a,pos,y+.247,0,.166,.054,.18,0,gymTrim)
+      }
+    })
+  }
+  hallModel.begin()
   frame(-973,-357,eastAngle,()=>{
     box(0xbcb6a7,0,.05,0,77,.31,91)
     // The roof continues across the southwest end of the building.
@@ -353,16 +435,22 @@ function gymnasium(){
       frame(-37,z,-PI/2,()=>facade(30,2,true))
       frame(37,z,PI/2,()=>facade(30,2,true))
       frame(-11.3,z-15*side,side>0?PI:0,()=>facade(50.5,6))
+      // Low pitched standing-seam trays drain from the ridge to folded eaves.
       box(trim,0,22.14,z,74.62,.54,30.57)
-      box(0xeeede6,0,22.45,z,74.11,.16,30.1)
+      box(0x5a6165,0,21.94,z,74.7,.09,30.63,0,gymTrim)
       for(const s of sides){
-        box(0x62676b,0,22.565,z+s*14.98,74.23,.105,.22,0,gymTrim)
-        box(0xb9b9b4,0,22.619,z+s*14.97,74.23,.042,.19,0,gymTrim)
-        box(0x929798,s*36.99,22.57,z,.16,.13,30,0,gymTrim)
+        const trayCenter=z+s*7.5,fall=s*.012
+        part('box',0xe2e3df,0,22.484,trayCenter,74.11,.2,15.12,0,gymRoof,fall)
+        box(0x50595d,0,22.423,z+s*15.161,74.45,.153,.285,0,gymTrim)
+        box(0x666d71,0,22.477,z+s*15.276,74.45,.145,.058,0,gymTrim)
+        box(0xa7adae,0,22.549,z+s*15.11,74.45,.035,.24,0,gymTrim)
+        for(let x=-35;x<=35;x+=3.5){
+          part('box',0xb6bbba,x,22.592,trayCenter,.061,.066,14.88,0,gymTrim,fall)
+          box(0x394145,x,22.456,z+s*15.312,.028,.106,.025,0,gymTrim)
+        }
+        for(const end of sides)part('box',0x939a9d,end*37.04,22.512,trayCenter,.18,.17,15.14,0,gymTrim,fall)
       }
-      // A few raised fixed seams interrupt the smaller rolled metal flutes.
-      for(let i=-35;i<=35;i+=3.5)box(0xb0b3b3,i,22.556,z,.047,.059,29.74,0,gymTrim)
-      box(0xc5c9c7,0,22.57,z,73.97,.1,.24)
+      box(0xc0c4c3,0,22.671,z,74.13,.083,.4,0,gymTrim)
     }
     frame(0,0,PI,gymInscription)
     for(const x of [-34.38,-33.58,-32.78]){
@@ -375,6 +463,8 @@ function gymnasium(){
     box(clay,24.8,11.06,0,24.4,22.08,28)
     box(trim,24.93,22.14,0,24.76,.54,28.28)
     box(0xf1f1ed,24.88,22.45,0,24.36,.15,27.91)
+    for(let x=14;x<36;x+=3.5)box(0xb6bbba,x,22.529,0,.059,.064,27.81,0,gymTrim)
+    for(const x of [12.69,37.04])box(0xa3a9a9,x,22.507,0,.23,.13,28.2,0,gymTrim)
     frame(12.56,0,-PI/2,()=>{
       for(const x of [-8.16,8.16])box(clay,x,16.6,.44,1.35,8.6,1)
       box(trim,0,17.3,.52,14.92,4.18,.97)
@@ -392,49 +482,57 @@ function gymnasium(){
     for(let floor=0;floor<2;floor++){
       const h=6.79+floor*5.92
       for(const s of sides){
-        box(0xb6b1a6,-10.64,h,11.85*s,45.88,.46,4.3)
+        const deckSpan=45.88,section=deckSpan/8
+        box(0xa29c91,-10.64,h-.105,11.85*s,deckSpan,.25,4.3,0,stoneFinish)
+        for(let j=0;j<8;j++){
+          const x=-10.64+(j-3.5)*section
+          box(j===3?0xb1ab9f:0xb6b1a6,x,h+.109,11.85*s,section-.034,.242,4.3,0,stoneFinish)
+        }
         box(trim,-10.7,h-.24,9.69*s,45.5,.49,.21)
-        box(trim,-10.7,h+1.18,9.71*s,45.53,.075,.1)
-        box(trim,-10.7,h+.3,9.71*s,45.53,.055,.075)
-        box(0x778080,-10.7,h+1.225,9.71*s,45.53,.025,.105)
-        for(let j=0;j<45;j++)post(trim,-32.7+j,h+.67,9.71*s,.035,1.01)
+        box(0x555e65,-10.7,h-.433,9.56*s,45.5,.073,.142,0,gymTrim)
+        galleryRail(-11.17,9.85*s,0,h,29.9)
         for(let j=0;j<8;j++){
           const x=-32.91+j*6.43
-          box(trim,x,h-3.02,s*10.41,.53,5.97,.55)
-          box(trim,x,h-3.02,s*13.45,.51,5.97,.55)
-          if(j<7)box(0xffe6b8,x+3.21,h-.29,s*11.55,1.35,.09,.27,0,lightMat)
+          for(const z of [10.41*s,13.45*s]){
+            box(trim,x,h-3.02,z,.53,5.97,.55)
+            box(0x555d61,x,h-.52,z,.666,.11,.686,0,gymTrim)
+            box(0x63696a,x,h-5.925,z,.685,.103,.703,0,gymTrim)
+            if(floor===0)box(0x99958c,x,.496,z,.72,.495,.73,0,stoneFinish)
+          }
+          box(trim,x,h-.354,11.82*s,.36,.339,4.16)
+          if(j<7){
+            box(trim,x+3.21,h-.254,s*11.55,1.43,.13,.365)
+            box(0xffe6b8,x+3.21,h-.332,s*11.55,1.24,.072,.245,0,lightMat)
+          }
         }
       }
       for(const x of [-30,7.66]){
-        box(0xb6b1a6,x,h,0,7.99,.48,19.5)
+        box(0xb6b1a6,x,h,0,7.99,.48,19.5,0,stoneFinish)
         box(trim,x,h-.27,0,8.09,.42,19.5)
         // Close the transverse gallery edges around the open light well.
-        const edge=x<0?x+3.99:x-3.99
-        for(const y of [h+.3,h+1.18])box(trim,edge,y,0,.09,.065,19.42)
-        for(let j=0;j<20;j++)box(trim,edge,h+.67,-9.5+j,.065,1.01,.065)
+        const edge=x<0?x+3.88:x-3.88
+        galleryRail(edge,0,PI/2,h,19.7)
+        box(0x555e65,x<0?edge+.18:edge-.18,h-.431,0,.142,.074,19.25,0,gymTrim)
+        for(const z of [-6.42,0,6.42])box(trim,x,h-.49,z,7.89,.21,.36)
       }
       box(trim,-34.04,h-.1,0,.43,.74,27.86)
-      for(const s of sides){
-        for(let j=0;j<8;j++)box(trim,-34.07,h+.77,s*(7.72+j*.811),.064,1.13,.061)
-        for(const dh of [.44,.82,1.31])box(trim,-34.07,h+dh,s*10.65,.089,.07,6.13)
-        box(0x737b80,-34.08,h+1.367,s*10.65,.096,.045,6.13,0,gymTrim)
-      }
+      for(const s of sides)galleryRail(-34.07,s*10.65,PI/2,h,6.13)
     }
     // The projecting, chamfered entrance has a continuous dark wraparound canopy.
     mark(-34.38,0,10.6,14.4)
     const outline=[[-39.6,-3.72],[-36.34,-7.39],[-30,-7.39],[-26.4,-3.72],[-26.4,3.72],[-30,7.39],[-36.34,7.39],[-39.6,3.72]]
     const lobbyCenter=-33
-    function octagon(y,h,expand,c){
+    function octagon(y,h,expand,c,openEntry=false){
       const outer=outline.map(([x,z])=>[lobbyCenter+(x-lobbyCenter)*expand,z*expand])
       for(let j=0;j<outer.length;j++){
         const [x,z]=outer[j],[u,v]=outer[(j+1)%outer.length]
-        quad(c,[x,y,z],[u,y,v],[u,y+h,v],[x,y+h,z])
-        triangle(c,[lobbyCenter,y+h,0],[x,y+h,z],[u,y+h,v])
-        triangle(c,[lobbyCenter,y,0],[u,y,v],[x,y,z])
+        if(!openEntry||j!==7)quad(c,[u,y,v],[x,y,z],[x,y+h,z],[u,y+h,v])
+        triangle(c,[lobbyCenter,y+h,0],[u,y+h,v],[x,y+h,z])
+        triangle(c,[lobbyCenter,y,0],[x,y,z],[u,y,v])
       }
     }
-    octagon(.18,4.04,.96,0x853e2b)
-    octagon(3.81,1.53,1.13,0x40474f)
+    octagon(.18,4.04,.96,0x853e2b,true)
+    octagon(3.81,1.53,1.13,0x3d454b)
     octagon(5.32,7.43,1,clay)
     octagon(12.75,.36,1.024,trim)
     octagon(13.12,.08,.988,0xbab7ad)
@@ -451,51 +549,106 @@ function gymnasium(){
           gymPane(dx,9.85,.091,.64,2.12)
           gymPane(dx,6.76,.091,.62,1.24)
           box(trim,dx,9.85,.13,.69,.08,.15)
+          for(const side of sides){
+            box(0x687276,dx+side*.342,9.85,.119,.035,2.16,.06,0,gymTrim)
+            box(0x687276,dx+side*.333,6.76,.119,.033,1.27,.06,0,gymTrim)
+          }
           for(const y of [5.99,8.64]){
             box(trim,dx,y,.16,.88,.1,.34)
             box(0x8c9190,dx,y+.052,.29,.88,.025,.08)
           }
         }
         if(j===7){
-          for(let k=-2;k<=2;k++){
-            gymPane(k*.86,1.89,-.19,.8,3.12)
-            box(trim,k*.86+.42,1.89,-.16,.063,3.17,.08)
+          // Continue the lower wall around a recessed vestibule and return the jambs into it.
+          const wallWidth=hypot(u-x,v-z)*.96,doorWidth=4.48
+          const jambDepth=.59,doorZ=-.84
+          for(const side of sides){
+            box(0x853e2b,side*(doorWidth+wallWidth)*.25,2.2,-.412,(wallWidth-doorWidth)*.5,4.04,.294)
+            box(0xacaaa1,side*(doorWidth*.5-.038),1.924,-.56,.158,3.25,jambDepth,0,stoneFinish)
           }
-          box(trim,0,2.99,-.14,4.35,.084,.15)
-          for(const side of sides)box(trim,side*2.25,1.87,-.1,.14,3.28,.42)
-          box(trim,0,3.53,-.06,4.64,.13,.48)
-          box(trim,0,.37,-.05,4.5,.07,.4)
-          for(const side of sides)box(trim,side*.86,1.37,-.1,.77,.065,.12)
-          // A fine drip edge and shallow soffit under the wraparound canopy.
-          box(trim,0,3.8,.55,5.65,.08,.75)
-          box(0xe0c983,0,3.78,0,5.01,.05,.31,0,lightMat)
-          for(const s of sides)box(0xbbac93,s*.35,1.76,.05,.05,.93,.06)
-          box(0x484542,0,.32,.16,5.77,.24,.64)
-          box(0x242f30,0,.252,.86,3.64,.053,.96)
-          for(let k=0;k<9;k++)box(0x575954,0,.283,.45+k*.095,3.62,.012,.034)
+          box(0x853e2b,0,3.886,-.412,doorWidth,.668,.294)
+          box(0x545752,0,3.591,-.557,doorWidth,.078,jambDepth)
+          box(0x465356,0,1.934,doorZ-.97,4.38,3.2,.12)
+          box(0x7a7e75,0,.302,doorZ-.441,4.16,.12,.92,0,stoneFinish)
+          box(0xa8a798,0,3.48,doorZ-.247,4.14,.078,.51,0,stoneFinish)
+          box(0x81878a,0,2.991,doorZ+.049,4.33,.091,.135,0,gymTrim)
+          box(trim,0,3.536,doorZ+.028,4.42,.12,.13)
+          box(trim,0,.367,doorZ+.065,4.43,.056,.2)
+          gymPane(0,3.255,doorZ,1.852,.448)
+          for(const side of sides){
+            gymPane(side*1.557,3.255,doorZ,1.121,.448)
+            gymPane(side*1.557,1.7,doorZ,1.121,2.51)
+            gymPane(side*.468,1.735,doorZ+.031,.798,2.41)
+            box(trim,side*2.14,1.93,doorZ+.036,.081,3.18,.13)
+            box(trim,side*.951,1.932,doorZ+.049,.095,3.143,.143)
+            for(const x of [.044,.891])box(trim,side*x,1.677,doorZ+.081,.076,2.566,.1)
+            box(trim,side*.468,2.936,doorZ+.082,.9,.078,.103)
+            box(trim,side*.468,.456,doorZ+.082,.902,.151,.113)
+            box(0x7b8587,side*.468,.468,doorZ+.145,.776,.104,.021,0,gymTrim)
+            box(trim,side*1.557,.505,doorZ+.06,1.145,.201,.107)
+            for(const y of [.84,2.54])box(0x788182,side*.924,y,doorZ+.146,.095,.094,.038,0,gymTrim)
+            for(const y of [1.13,1.926]){
+              box(0x646e72,side*.131,y,doorZ+.101,.076,.1,.119,0,gymTrim)
+              box(0xb4ab95,side*.131,y,doorZ+.211,.039,.036,.145,0,gymTrim)
+            }
+            part('post',0xbbac93,side*.131,1.528,doorZ+.279,.026,.879,.026,0,gymTrim)
+            box(0x8a908b,side*.043,1.537,doorZ+.137,.061,.146,.018,0,gymTrim)
+          }
+          box(0x484542,0,.289,-.266,4.48,.125,1.49)
+          box(0x242f30,0,.352,-.327,3.64,.024,.86)
+          for(let k=0;k<8;k++)box(0x575954,0,.367,-.674+k*.098,3.62,.012,.033)
+          // Three recessed fittings share a spill on the entry landing.
+          box(0x2b3134,0,3.79,.39,5.31,.084,.51,0,gymTrim)
+          for(const dx of [-1.71,0,1.71]){
+            box(trim,dx,3.744,.39,.81,.054,.32)
+            box(0xffe1a8,dx,3.712,.39,.66,.02,.2,0,lightMat)
+          }
+          warmPool(0,.234,.7,6.15,3.45)
           for(const s of sides){
-            box(0xacaaa1,s*2.48,1.88,-.21,.25,3.31,.23,0,stoneFinish)
-            box(trim,s*2.52,1.49,-.052,.23,.32,.093)
-            box(0x87aea3,s*2.52,1.56,.008,.134,.065,.02)
+            box(trim,s*2.5,1.49,-.218,.23,.32,.095)
+            box(0x87aea3,s*2.5,1.56,-.159,.134,.065,.025)
           }
         }
       })
-      // The wraparound fascia has a metal edge, standing joints and a
-      // recessed strip below it. Work in the expanded canopy footprint.
+      // A stone plinth follows the angled walls and stops at the door opening.
+      const lowerScale=.96,lowerLength=hypot(u-x,v-z)*lowerScale
+      frame(lobbyCenter+(midX-lobbyCenter)*lowerScale,midZ*lowerScale,a,()=>{
+        const margin=j===7?(lowerLength-4.48)/2:lowerLength
+        const sections=Math.ceil(margin/1.48),section=margin/sections
+        const offsets=j===7?[-(lowerLength-margin)/2,(lowerLength-margin)/2]:[0]
+        for(const offset of offsets){
+          for(let k=0;k<sections;k++){
+            const x=offset+(k+.5-sections/2)*section
+            box(0xa99c88,x,.407,.011,section-.032,.413,.135,0,stoneFinish)
+          }
+          box(0xc0b19b,offset,.627,.032,margin,.077,.162,0,stoneFinish)
+        }
+      })
+      // Folded coping and a separate drip edge follow the canopy footprint.
       const faceLen=hypot(u-x,v-z)*1.13
       frame(lobbyCenter+(midX-lobbyCenter)*1.13,midZ*1.13,a,()=>{
-        box(0x858d8f,0,5.31,.027,faceLen,.082,.105,0,gymTrim)
-        box(0x252829,0,3.87,.024,faceLen,.105,.084,0,gymTrim)
+        box(0x7d868a,0,5.306,.035,faceLen,.115,.18,0,gymTrim)
+        box(0x5a6267,0,5.205,.024,faceLen,.067,.11,0,gymTrim)
+        box(0x272d30,0,3.89,.057,faceLen,.155,.155,0,gymTrim)
+        box(0x212629,0,3.813,-.096,faceLen,.059,.19,0,gymTrim)
         const n=Math.round(faceLen/1.24)
-        for(let k=1;k<n;k++)box(0x202427,(k/n-.5)*faceLen,4.59,.018,.024,1.35,.044,0,gymTrim)
+        for(let k=1;k<n;k++){
+          const joint=(k/n-.5)*faceLen
+          box(0x252b2f,joint,4.566,.027,.035,1.23,.049,0,gymTrim)
+          box(0x565e62,joint+.034,4.566,.032,.02,1.23,.038,0,gymTrim)
+        }
       })
+      const soffitPanels=Math.round(faceLen/1.19)
+      const soffitPoint=(f,scale)=>[
+        lobbyCenter+(x+(u-x)*f-lobbyCenter)*scale,3.798,(z+(v-z)*f)*scale
+      ]
+      for(let k=0;k<soffitPanels;k++){
+        const f=(k+.012)/soffitPanels,g=(k+.988)/soffitPanels
+        quad(k%4===1?0x555a5a:0x505556,
+          soffitPoint(f,1.112),soffitPoint(g,1.112),soffitPoint(g,.974),soffitPoint(f,.974))
+      }
       const a1=[x,13.29,z],a2=[u,13.29,v]
       beam(0x6c7379,a1,a2,.1,.16)
-      const edgeLength=hypot(u-x,v-z)
-      frame(midX,midZ,a,()=>{
-        box(trim,0,3.85,.47,edgeLength*1.12,.08,.12)
-        box(0x727b7a,0,5.33,.47,edgeLength*1.12,.055,.08)
-      })
     }
     for(let k=0;k<3;k++){
       box(0x4f5d6f,-34.6,13.47,-2.88+1.46*k,5.36,.24,1.31)
@@ -508,7 +661,8 @@ function gymnasium(){
       for(let k=0;k<5;k++)box(trim,-32+j*1.72,13.42+k*.12,3.435,1.12,.045,.035)
     }
     // Opposite the outer courts, the name sits on the inside of the right wing.
-    frame(-37.12,18.12,-PI/2,()=>sign('综合训练馆',0,16.11,0,6.2,1.29,'#fff4d9'))
+    frame(-37.12,18.12,-PI/2,()=>hallModel.signs.push(sign('综合训练馆',0,16.11,0,6.2,1.29,'#fff4d9')))
+    hallModel.end()
     // Footpaths, lawn, small trees with wooden supports and two rows of shrubbery.
     box(0xb9b3a3,-39.39,.108,0,5.1,.25,28.04)
     for(const s of sides){
@@ -529,10 +683,11 @@ function gymnasium(){
       }
       for(let j=0;j<2;j++)pedestrian(-42.14-j*4.96,.18,s*(9.72+j*.54),j*.57)
       for(const z of [18.2,40.1]){
-        box(trim,-38.86,.28,z*s,.66,.42,.44)
-        box(0xd6cb9e,-38.86,.499,z*s,.52,.048,.36,0,lightMat)
+        box(trim,-38.86,.209,z*s,.63,.32,.47)
+        part('box',0x596165,-38.86,.413,z*s,.56,.19,.46,0,gymTrim,0,-.32)
+        part('box',0xffe5b5,-38.84,.526,z*s,.44,.033,.337,0,lightMat,0,-.32)
         const [u,v]=world(-38.86,z*s)
-        bulbs.push(u,.68,v)
+        bulbs.push(u,.59,v)
       }
       const z=43.68*s
       post(0xb8bcb9,-56,3.36,z,.087,6.72)
@@ -552,6 +707,17 @@ function gymnasium(){
     }
     for(const z of [-8.1,8.1]){
       box(0xb3a597,-49.1,.155,z,15.9,.16,.12)
+      box(0x9d9485,-49.1,.094,z*1.62,15.9,.17,.16)
+      // Shielded path lights at the outer edge illuminate the planting beds.
+      for(const x of [-48.6,-54.3]){
+        const edge=z*1.65
+        box(trim,x,.21,edge,.27,.91,.27)
+        box(0xffdba7,x,.714,edge,.25,.126,.25,0,lightMat)
+        box(trim,x,.813,edge,.33,.084,.33)
+        const [u,v]=world(x,edge)
+        bulbs.push(u,.707,v)
+        warmPool(x,.17,z*1.54,3.6)
+      }
       box(0x313639,-43.91,.51,z,.51,.88,.51)
       box(0xf2dcbd,-43.91,.92,z,.55,.19,.55,0,lightMat)
       const [lx,lz]=world(-43.91,z)
@@ -560,21 +726,21 @@ function gymnasium(){
     }
   })
 }
-function court(x,z,w,d,type){
+function court(x,z,w,d,type,rotation=eastAngle,base=0){
   const tennis=type===0,basket=type===1
-  frame(x,z,eastAngle,()=>{
-    const paint=0xf6e9d2,y=.42
-    box(0xc57555,0,.15,0,w+.28,.26,d+.27)
-    box(tennis?0x487f76:0x568676,0,.305,0,w*.81,.095,d*.865)
+  frame(x,z,rotation,()=>{
+    const paint=0xf6e9d2,y=base+.42
+    box(0xc57555,0,base+.15,0,w+.28,.26,d+.27)
+    box(tennis?0x487f76:0x568676,0,base+.305,0,w*.81,.095,d*.865)
     const a=tennis?5.48:basket?7.5:3.05,b=tennis?11.89:basket?14:6.7
     for(const s of sides){
       box(paint,s*a,y,0,.107,.045,b*2)
       box(paint,0,y,s*b,a*2,.045,.103)
       if(basket){
-        post(iron,0,2.44,s*(b+.43),.13,4.31)
-        box(ivory,0,3.6,s*(b-.86),2.11,1.28,.12)
-        disc(0xd05633,0,3.15,s*(b-1.27),.38,.09)
-        box(0xc87c60,0,.398,s*11.2,4.9,.03,5.54)
+        post(iron,0,base+2.44,s*(b+.43),.13,4.31)
+        box(ivory,0,base+3.6,s*(b-.86),2.11,1.28,.12)
+        disc(0xd05633,0,base+3.15,s*(b-1.27),.38,.09)
+        box(0xc87c60,0,base+.398,s*11.2,4.9,.03,5.54)
         box(paint,0,y,s*8.34,4.9,.058,.112)
         for(let j=-12;j<12;j++){
           const f=n=>[sin(n*PI/24)*6.7,y,s*(12.5-6.7*cos(n*PI/24))]
@@ -583,16 +749,16 @@ function court(x,z,w,d,type){
       }else{
         box(paint,0,y,s*b*.6,2*a,.06,.104)
         box(paint,s*a*.755,y,0,.092,.04,b*2)
-        post(iron,s*(a+.4),1.11,0,.067,1.65)
+        post(iron,s*(a+.4),base+1.11,0,.067,1.65)
       }
     }
     if(basket){
       box(paint,0,y,0,a*2,.05,.12)
-      disc(paint,0,.442,0,1.85,.056);disc(0x568676,0,.475,0,1.74,.05)
+      disc(paint,0,base+.442,0,1.85,.056);disc(0x568676,0,base+.475,0,1.74,.05)
     }else{
       box(paint,0,y,0,.088,.044,b*1.2)
-      box(0x415753,0,1.1,0,a*2+.82,tennis?.91:1.21,.037)
-      box(ivory,0,tennis?1.57:1.74,0,a*2+.82,.072,.063)
+      box(0x415753,0,base+1.1,0,a*2+.82,tennis?.91:1.21,.037)
+      box(ivory,0,base+(tennis?1.57:1.74),0,a*2+.82,.072,.063)
     }
   })
 }
@@ -625,25 +791,6 @@ function eastDistrict(){
       })
     })
   }
-  frame(-1189.4,-360.2,-PI/2+eastAngle,()=>{
-    box(0xa5a096,0,.195,0,48,.25,15)
-    for(const s of sides){
-      box(redClay,s*12.9,3.37,0,4.05,6.52,5.12,0,masonry)
-      box(plaster,s*12.9,6.69,0,4.51,.61,5.85)
-      box(granite,s*12.9,.83,0,4.43,1.22,5.66)
-      mark(s*12.9,0,4.6,5.8)
-      box(redClay,s*18.56,1.52,0,7.4,2.59,1.2,0,masonry)
-      sign(s>0?'云南大学':'东门',s*18.56,1.66,.622,s>0?6.1:3.29,1.74,'#f8d293')
-      for(let j=0;j<8;j++)box(ivory,s*(1+j*1.28),.353,5.18,.69,.029,2.7)
-    }
-    box(0x71665b,0,5.64,0,24,.44,4.55)
-    for(const a of [0,PI])frame(0,0,a,()=>{
-      box(redClay,0,6.09,2.18,23.84,1.59,.52,0,masonry)
-      sign('云南大学',0,6.14,2.47,7.92,1.62,'#ffe19a')
-    })
-    box(plaster,0,6.9,0,27,.27,5.08)
-    for(const x of [-8.6,8.6])post(iron,x,2.82,0,.18,5.4)
-  })
   for(let k=0;k<14;k++){
     const [x,z]=eastXY(-950,-497-7*k)
     tree(x,z,range(7,11),'pine',0)
@@ -667,16 +814,6 @@ function swimmingInterior(){
   const water=configureWater(new T.ShaderMaterial({side:T.DoubleSide,uniforms:{
     t:waterClock,tint:waterTint,fogColor:lakeMaterial.uniforms.fogColor,density:lakeMaterial.uniforms.density
   }}),.93)
-  water.fragmentShader=water.fragmentShader.replace('vec3 body=tint*.27;',`
-    vec2 local=mat2(.90602,.42322,-.42322,.90602)*(p+vec2(1058.,107.));
-    vec2 under=local+vec2(slope.x,slope.y)*1.25;
-    vec2 grid=abs(fract(under/.28)-.5);
-    float tile=1.-smoothstep(.45,.51,max(grid.x,grid.y))*.23*(1.-smoothstep(.06,.38,fwidth(under.x)));
-    float line=1.-smoothstep(.042,.063,abs(fract(under.x/2.5)-.5));
-    line*=1.-smoothstep(22.22,22.40,abs(under.y-1.));
-    float caustic=sin(under.x*6.+t+cos(under.y*5.-t))+cos(under.y*7.-t+sin(under.x*3.));
-    vec3 body=mix(vec3(.015,.51,.70),vec3(.008,.055,.095),line*.97)*tile*(.78+.22*caustic);
-  `).replace('.34+.60*fresnel','.165+.52*fresnel')
   const corners=[[-12.5,-24],[12.5,-24],[12.5,26],[-12.5,26]].map(([x,z])=>world(x,z))
   const poolGeo=new T.BufferGeometry()
   poolGeo.setAttribute('position',new T.Float32BufferAttribute(meshRing(corners,.93),3))

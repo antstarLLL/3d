@@ -24,23 +24,32 @@ const meshRing=(ring,y)=>{
   return tri.flatMap(t=>t.flatMap(i=>[pts[i].x,y,pts[i].y]))
 }
 function basin(name,y,material){
-  const ring=campusSites[name]
+  const ring=campusSites[name],outline=bounds(ring)
   const mesh=new T.BufferGeometry()
   mesh.setAttribute('position',new T.Float32BufferAttribute(meshRing(ring,y),3))
+  basinUV(mesh,outline,waters.length)
   scene.add(new T.Mesh(mesh,material))
   const pts=ring.map(([x,z])=>V(x,y,z))
-  waters.push(pts);lakeOutlines.push(bounds(ring))
-  const loop=pts.concat([pts[0]])
-  const winding=T.ShapeUtils.isClockWise(ring.map(([x,z])=>new T.Vector2(x,z)))?1:-1
-  ribbon(loop,3.8,0xc1b296,.01,y,winding*1.98)
-  ribbon(loop,.47,0xe0d4bd,.14,y,winding*.22)
+  waters.push(pts);lakeOutlines.push(outline)
+  // The shoreline is also the walking collision boundary. Offset the path
+  // toward dry land and close the vertical edge down to the lower lawn.
+  const outward=T.ShapeUtils.isClockWise(ring.map(([x,z])=>new T.Vector2(x,z)))?-1:1
+  const edges=pts.map((a,i)=>{
+    const prev=pts[(i+pts.length-1)%pts.length],next=pts[(i+1)%pts.length]
+    const before=a.clone().sub(prev).normalize(),after=next.clone().sub(a).normalize()
+    const tangent=before.add(after).normalize()
+    const width=outward/max(.72,tangent.dot(after))
+    const point=(d,h)=>[a.x+d*tangent.z*width,y+h,a.z-d*tangent.x*width]
+    return [point(0,.08),point(.36,.08),point(.36,.055),point(3.54,.055),point(3.54,-.65)]
+  })
+  const palette=[0xd0c5ac,0x938572,0xb7ac97,0x958876]
   for(let j=0;j<pts.length;j++){
-    const a=pts[j],b=pts[(j+1)%pts.length]
-    beam(0x968a7a,[a.x,y-.22,a.z],[b.x,y-.22,b.z],.42,.65)
+    const k=(j+1)%pts.length,a=pts[j],b=pts[k]
+    beam(0x968a7a,[a.x,y-.24,a.z],[b.x,y-.24,b.z],.28,.63)
+    for(let i=0;i<palette.length;i++)quad(palette[i],edges[j][i],edges[k][i],edges[k][i+1],edges[j][i+1])
   }
 }
-// A single texture atlas of windows, reveals, balcony rails and brickwork for
-// the secondary teaching and residential buildings. Every pixel is generated.
+// The distant facade and the close-up shader share 256 units per bay.
 function elevationMap(residential,lit){
   const tex=texture(1024,1024,(g,w,h)=>{
     const fill=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
@@ -65,7 +74,17 @@ function elevationMap(residential,lit){
         fill('#151f2877',l,41,9,158);fill('#141e2977',l,41,wid,14)
         if(rand()<.5)fill('#cec4b67a',l+3,45,wid*.31,150)
         if(!residential){fill('#fff0da',0,0,9,256);fill('#d7ba9c',9,0,6,256)}
-      }else if(on)fill(pick(['#ffd19b','#ffa854','#e5d6bf']),l,41,wid,158)
+      }else{
+        // The atlas encodes the light distribution inside each reveal.
+        // Occupancy is evaluated separately for every room on every facade.
+        const gLight=g.createLinearGradient(l,41,l+wid*.22,199)
+        gLight.addColorStop(0,'#bea68b')
+        gLight.addColorStop(.22,on?pick(['#ffd19b','#ffce96','#e5d6bf']):'#fff1da')
+        gLight.addColorStop(1,'#9f846a')
+        g.fillStyle=gLight;g.fillRect(l,41,wid,158)
+        fill('#372c2377',l,41,12,158)
+        if((i+2*j)%3===0)fill('#60564a80',l,41,wid*.37,158)
+      }
       for(const x of [l+wid/3,l+wid*2/3])fill(lit?'black':'#b8c5c2',x,41,4,158)
       fill(lit?'black':'#b3babe',l,87,wid,4)
       if(residential){
@@ -76,20 +95,169 @@ function elevationMap(residential,lit){
       g.restore()
     }
   })
+  tex.anisotropy=lit?4:wallNoise.anisotropy
   tex.wrapS=tex.wrapT=T.RepeatWrapping;return tex
 }
-const urbanMaterials=[false,true].map(dorm=>CampusRender.finishSurface(new T.MeshStandardMaterial({
-  map:elevationMap(dorm,false),emissiveMap:elevationMap(dorm,true),emissive:0xffdfaf,emissiveIntensity:0,
-  vertexColors:true,side:T.DoubleSide,roughness:.89
-}),'masonry',1.8,.28))
+const bayDetail=`
+  uniform bool residential;
+  varying float phase;
+  // Screen coverage of a thin strip, even when narrower than a pixel.
+  float strip(float d,float radius,float px){
+    return clamp((min(d+px*.5,radius)-max(d-px*.5,-radius))/px,0.,1.);
+  }
+  float panel(vec2 d,vec2 radius,vec2 px){
+    return strip(d.x,radius.x,px.x)*strip(d.y,radius.y,px.y);
+  }
+`
+const urbanMaterials=[false,true].map(dorm=>{
+  const m=new T.MeshStandardMaterial({
+    map:elevationMap(dorm,false),emissiveMap:elevationMap(dorm,true),emissive:0xffecd5,emissiveIntensity:0,
+    vertexColors:true,side:T.DoubleSide,roughness:.89
+  })
+  m.onBeforeCompile=shader=>{
+    cloudLighting(shader)
+    // The face seed avoids repeating a four-window lighting pattern down a block.
+    shader.vertexShader='attribute float facade; varying float phase;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>','#include <uv_vertex>\nphase=facade;')
+    brickFinish.bind(shader)
+    shader.uniforms.residential={value:dorm}
+    shader.fragmentShader=brickRelief+bayDetail+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec2 cell=floor(vMapUv*4.);
+      vec3 noise=fract(vec3(cell,floor(phase+.5))*vec3(.1031,.103,.0973));
+      noise+=dot(noise,noise.yzx+33.33);
+      vec3 room=fract((noise.xxy+noise.yzz)*noise.zyx);
+      float occupied=smoothstep(.58,.63,room.x);
+      vec3 temperature=mix(vec3(1.,.69,.41),vec3(.66,.91,1.34),room.y*room.y);
+      totalEmissiveRadiance*=occupied*temperature*(.34+1.27*room.z);
+      // Vary the glazing independently from the surrounding brick and lintels.
+      float glass=1.-smoothstep(.08,.26,diffuseColor.r);
+      diffuseColor.rgb*=mix(.96+.08*room.x,.7+.63*room.z,glass);
+      roughnessFactor=mix(roughnessFactor,.28,.85*glass);
+
+      vec2 bay=vMapUv*vec2(4.,-4.);
+      vec2 px=max(fwidth(bay)*256.,vec2(.01));
+      float detail=1.-smoothstep(1.55,6.5,max(px.x,px.y));
+      if(detail>0.){
+        vec3 axis=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+        vec2 q=fract(bay)*256.-vec2(128.,120.);
+        float w=residential?80.5:65.5;
+        vec3 brick=vec3(.485,.195,.113);
+        // Staining originates at both ends of each sill and below the balcony.
+        float below=mod(q.y-(residential?109.:92.)+256.,256.);
+        float ends=1.-smoothstep(1.,11.,abs(abs(q.x)-w-15.));
+        float runoff=exp(-below*.027)*(.23+.77*ends);
+        vec3 relief=firedBrick(brick,vNormalMapUv*1.8,vec2(.31,.108),axis,eye,runoff);
+        vec4 grain=texture2D(wallNoise,vNormalMapUv*.63)-.5;
+        vec3 stone=vec3(.865,.715,.5)*(1.+dot(grain,vec4(.23,.12,.084,.08)));
+        float trim=panel(q,vec2(w+9.,86.),px);
+        float reveal=panel(q,vec2(w,79.),px);
+        float shade=panel(q-vec2(5.,8.),vec2(w+11.,88.),px);
+        vec3 finish=brick*(1.-.39*shade);
+        float bevel=panel(q-vec2(1.6,1.6),vec2(w+7.4,84.4),px);
+        finish=mix(finish,stone*(1.26-.26*bevel),trim);
+
+        // A recessed sash slides behind the front plane of the opening.
+        vec2 ray=vec2(dot(eye.xz,vec2(axis.z,-axis.x)),-eye.y)/max(.32,abs(dot(eye,axis)));
+        vec2 sash=q-5.5*ray;
+        float aperture=panel(sash,vec2(w-3.,76.),px)*reveal;
+        float dx=abs(sash.x)-w/3.,dy=sash.y+31.;
+        float gasket=max(strip(dx,3.1,px.x),strip(dy,3.,px.y));
+        float bar=max(strip(dx,1.63,px.x),strip(dy,1.65,px.y));
+        float glint=max(strip(dx+.94,.42,px.x),strip(dy+.94,.42,px.y));
+        float glaze=aperture*(1.-gasket);
+        vec2 inside=sash-4.*ray;
+        float blind=strip(inside.y+79.,12.+64.*smoothstep(.45,1.,room.y),px.y);
+        float slats=cos(inside.y*1.42)*(1.-smoothstep(1.,2.25,px.y));
+        float curtain=strip(inside.x+w,room.z*room.z*w*.91,px.x);
+        float folds=cos(inside.x*.66)*(1.-smoothstep(2.,4.7,px.x));
+        vec3 curtainColor=vec3(.38,.35,.295)*(.8+.23*folds);
+        float grazing=1.-abs(dot(eye,axis));
+        vec3 sky=vec3(.11,.192,.266)*(.53+.7*room.z+.77*grazing);
+        vec3 glazing=sky*mix(.38,1.,smoothstep(-22.,15.,-sash.y));
+        glazing=mix(glazing,curtainColor,.66*curtain);
+        glazing=mix(glazing,vec3(.31,.367,.39)*(.79+.34*slats),.77*blind);
+        // The tree line is reflected across adjacent panes, not repeated per room.
+        vec3 reflected=reflect(-eye,axis);
+        vec4 trees=texture2D(wallNoise,reflected.xz*.18+reflected.y*.04);
+        float horizon=.036+.16*(trees.a-.5)+.053*(trees.b-.5)+.015*(trees.g-.5);
+        float above=smoothstep(horizon-.013,horizon+.013,reflected.y);
+        vec3 outside=mix(vec3(.045,.078,.059),vec3(.44,.62,.76),above);
+        glazing=mix(glazing,outside,.11+.48*grazing*grazing);
+        glazing*=.49+.51*smoothstep(0.,15.,min(q.y+79.,w-abs(q.x)));
+        vec3 seal=vec3(.038,.045,.047);
+        vec3 metal=vec3(.415,.482,.495);
+        finish=mix(finish,stone*.38,reveal);
+        finish=mix(finish,mix(glazing,seal,gasket)+metal*(bar+.69*glint),aperture);
+
+        float sill=panel(q-vec2(0.,88.),vec2(w+17.,4.),px);
+        finish=mix(finish,stone*(.79+.42*strip(q.y-85.,1.,px.y)),sill);
+        finish*=1.-.49*panel(q-vec2(2.,95.),vec2(w+16.,3.),px);
+        float cover=max(trim,sill);
+        if(residential){
+          float post=mod(q.x+121.5,14.)-7.;
+          float rail=strip(q.y-31.5,3.5,px.y)*strip(q.x+4.,118.,px.x);
+          float run=panel(q-vec2(-2.5,64.),vec2(114.,34.),px);
+          float bars=strip(post,1.5,px.x)*run;
+          float edge=max(strip(q.y-29.,.57,px.y)*rail,strip(post+.93,.46,px.x)*run);
+          float iron=max(rail,bars);
+          finish=mix(finish,vec3(.075,.065,.059),iron)+vec3(.29,.28,.26)*edge;
+          float slab=strip(q.y-100.,9.,px.y);
+          finish=mix(finish,stone*(.87+.32*strip(q.y-92.,1.,px.y)),slab);
+          finish*=1.-.45*strip(q.y-116.,7.,px.y);
+          cover=max(cover,max(slab,iron));
+          glaze*=1.-iron;
+        }else{
+          float column=strip(q.x+120.5,7.5,px.x);
+          finish=mix(finish,stone*(1.06-.37*strip(q.x+116.,3.,px.x)),column);
+          finish*=1.-.23*strip(q.x+110.,3.,px.x);
+          cover=max(cover,column);
+        }
+        diffuseColor.rgb=mix(diffuseColor.rgb,finish*mix(vColor.rgb,sqrt(vColor.rgb),.32),detail);
+        float rough=mix(.86*relief.z,.78,cover);
+        roughnessFactor=mix(roughnessFactor,mix(rough,.245,glaze),detail);
+        normal=reliefNormal(normal,axis,relief.xy*faceDirection*detail*(1.-cover));
+        normal=normalize(mix(normal,normalize(vNormal)*faceDirection,glaze*detail));
+        vec3 lit=emissive*temperature*occupied*(.34+1.27*room.z)*glaze;
+        lit*=mix(.88,.32+.115*folds,curtain)*mix(.94,.44+.23*slats,blind);
+        totalEmissiveRadiance=mix(totalEmissiveRadiance,lit,detail);
+      }
+    `)
+  }
+  return CampusRender.finishSurface(m,'masonry',1.8,.28)
+})
 function campusArchitecture(){
-  const walls=urbanMaterials.map(()=>({p:[],uv:[],cols:[]}))
+  const walls=urbanMaterials.map(()=>({p:[],uv:[],cols:[],seeds:[]}))
   for(const [name,dorm,ring] of campusBlocks){
     if(ring.length<3)continue
-    const b=bounds(ring),base=ground(b.x,b.z)
-    mapSolids.push({...b,name})
+    const b=bounds(ring)
     const floors=/碑廊|晚翠园|温室/.test(name)?1:/食堂|校史馆/.test(name)?3:dorm?6:pick([4,5,5,6])
-    const roofHeight=base+floors*(dorm?3.42:4.26)
+    // The anonymous footprint on this parcel lies within the west stand.
+    if(name==='楼宇'&&hypot(b.x-378,b.z+884)<3){
+      for(let i=0;i<12;i++)rand()
+      continue
+    }
+    if(detailedParcels.has(name)){
+      studentParcels.push(b)
+      // Keep district colours and later planting independent of these replacements.
+      for(let i=0;i<12;i++)rand()
+      continue
+    }
+    mapSolids.push({...b,name})
+    if(name==='东附楼'||name==='西附楼'){
+      libraryAnnex(ring)
+      // Preserve the former wall tint, roof colour and roof equipment sequence.
+      for(let i=0;i<12;i++)rand()
+      continue
+    }
+    // Retain a horizontal roof. On a hillside, continue the facade down
+    // to the lower street instead of leaving a high, blank plinth.
+    const edges=ring.map(([x,z])=>ground(x,z))
+    const storey=dorm?3.42:4.26
+    const base=max(ground(b.x,b.z),max(...edges)-storey)
+    const foot=h=>base-storey*max(0,Math.round((base-h)/storey))
+    const roofHeight=base+floors*storey
     const h=roofHeight-base
     const batch=walls[+dorm]
     const tint=rgb(pick([0xffe8cf,0xe7ede9,0xf6ece3,0xffdbc6,0xece7d4]))
@@ -97,11 +265,17 @@ function campusArchitecture(){
       const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length],l=hypot(u-x,v-z)
       if(l<.02)continue
       const repeat=max(1,Math.round(l/(dorm?4.15:4.35)))/4
-      const O=[x,base,z],P=[u,base,v],Q=[u,roofHeight,v],R=[x,roofHeight,z]
+      const low=foot(edges[i]),high=foot(edges[(i+1)%ring.length])
+      const O=[x,low,z],P=[u,high,v],Q=[u,roofHeight,v],R=[x,roofHeight,z]
       batch.p.push(...O,...P,...Q,...Q,...R,...O)
-      batch.uv.push(0,0,repeat,0,repeat,floors/4,repeat,floors/4,0,floors/4,0,0)
-      for(const m of [.66,.66,1,1,1,.66])batch.cols.push(tint.r*m,tint.g*m,tint.b*m)
-      quad(0x938577,[x,base-17,z],[u,base-17,v],[u,base+.45,v],[x,base+.45,z])
+      const start=(low-base)/(4*storey),end=(high-base)/(4*storey)
+      batch.uv.push(0,start,repeat,end,repeat,floors/4,repeat,floors/4,0,floors/4,0,start)
+      const phase=Math.round(x*.41+z*.79)
+      for(const m of [.51,.51,1,1,1,.51]){
+        batch.cols.push(tint.r*m,tint.g*m,tint.b*m)
+        batch.seeds.push(phase)
+      }
+      quad(0x938577,[x,low-17,z],[u,high-17,v],[u,high+.45,v],[x,low+.45,z])
       beam(0xd6c1a2,R,Q,.86,1.15)
       if(l>9){
         beam(0xe6ceb2,[x,roofHeight-3.96,z],[u,roofHeight-3.96,v],.53,.37)
@@ -123,10 +297,12 @@ function campusArchitecture(){
       }
     }
   }
+  studentDistrict()
   for(let j=0;j<walls.length;j++){
     const b=walls[j],geo=new T.BufferGeometry()
     geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3))
     geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2))
+    geo.setAttribute('facade',new T.Float32BufferAttribute(b.seeds,1))
     geo.setAttribute('color',new T.Float32BufferAttribute(b.cols,3))
     geo.computeVertexNormals()
     const m=new T.Mesh(geo,urbanMaterials[j]);m.castShadow=m.receiveShadow=true;scene.add(m)
@@ -134,6 +310,10 @@ function campusArchitecture(){
 }
 function routes(){
   for(const [width,ring] of campusRoads){
+    // The southern footway is incorporated into the new road cross section.
+    if(ring===southernFootway)continue
+    // The old straight spur ended inside the new split driveway.
+    if(ring.length===2&&ring[0][0]===campusGates[1].x&&ring[0][1]===campusGates[1].z)continue
     const pts=[]
     for(let i=0;i<ring.length-1;i++){
       const [x,z]=ring[i],[u,v]=ring[i+1]
@@ -154,16 +334,7 @@ function routes(){
       segment=[]
     }
   }
-  function pave(pts,width,main){
-    paths.push({pts,w:width,road:main})
-    ribbon(pts,width+1.8,0xc8c6b6,.03)
-    ribbon(pts,width,main?0x686d6f:0xb2a28c,.12)
-    if(main){
-      for(const s of [-1,1])ribbon(pts,.14,0xf7f2e4,.17,null,s*(width/2-.46))
-      for(let j=1;j<pts.length;j+=3)ribbon(pts.slice(j-1,j+1),.12,0xf4e2a6,.19)
-    }
-  }
   // Main ceremonial axis, secondary lanes and the forecourt of the east entrance.
-  path([[0,224],[0,283],[0,342],[0,410]],40)
-  path([[-1304,-551],[-1206,-362],[-1118,-152],[-1062,-35],[-967,4],[-776,35],[-606,113]],17,true)
+  path([[0,224],[0,283],[0,342],[0,420]],40)
+  gatePaths()
 }

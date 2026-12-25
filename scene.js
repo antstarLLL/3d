@@ -7,11 +7,17 @@ const V = (x,y,z)=>new T.Vector3(x,y,z), rgb=c=>new T.Color(c)
 let seed=19230420
 const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
 const range=(a,b)=>mix(a,b,rand()), pick=a=>a[floor(rand()*a.length)]
+// Seasonal uniforms are shared by the vegetation, water and photo renderer.
+const campusSeason={value:0},breezeTime={value:0}
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(43,1,.45,6350)
 const canvas=document.getElementById('world')
-let renderer
+let renderer,quality='auto'
+try{
+  const saved=localStorage.getItem('ynu.quality')
+  if(['eco','auto','fine'].includes(saved))quality=saved
+}catch{}
 try {
-  const options={antialias:true,alpha:false,powerPreference:'low-power',depth:true,stencil:false}
+  const options={antialias:true,alpha:false,powerPreference:quality==='eco'?'low-power':'high-performance',depth:true,stencil:false}
   const context=canvas.getContext('webgl2',options) || canvas.getContext('webgl',options)
   if(!context)throw new Error('No WebGL context')
   renderer=new T.WebGLRenderer({canvas,context,...options})
@@ -21,7 +27,7 @@ try {
 }
 const resources=new CampusRender.Budget(renderer)
 const detailManager=new CampusRender.DetailManager()
-const presentation=new CampusRender.Compositor(renderer)
+const presentation=new CampusRender.Compositor(renderer,resources)
 renderer.info.autoReset=false
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -48,51 +54,83 @@ function shadows(x,z,size){
   renderer.shadowMap.needsUpdate=true
 }
 scene.fog=new T.FogExp2(0xb8daf1,.00089)
+const fineDetail={value:false}
 const skyUniform={
+  fineDetail,
   zenith:{value:rgb(0x1872c2)}, horizon:{value:rgb(0xe5f7fc)}, cloud:{value:rgb(0xffffff)},
-  stars:{value:0},gold:{value:0},night:{value:0},weather:{value:null},sunDir:{value:V(-.55,.28,-.78).normalize()},sunColor:{value:rgb(0xffefbe)}
+  season:campusSeason,breeze:breezeTime,stars:{value:0},gold:{value:0},night:{value:0},weather:{value:null},sunDir:{value:V(-.55,.28,-.78).normalize()},sunColor:{value:rgb(0xffefbe)}
 }
+// Project the sky ray and the sunlight at a receiver onto the same cloud deck.
+// Keep a little height above high overview cameras for the horizon projection.
+const cloudProjection=`
+  vec2 cloudPoint(vec3 origin,vec3 dir){
+    return (origin.xz+max(62.,440.-origin.y)*dir.xz/(max(0.,dir.y)+.064))/440.;
+  }
+  vec2 cloudBank(vec2 p,vec2 warp,float seasonIndex,float time){
+    return p*vec2(.047,.034)+vec2(.29,.53)+.012*warp+
+      vec2(.071,.14)*seasonIndex+vec2(.00043,-.00012)*time;
+  }
+  float cloudBias(float s){return s==1.?.062:s==2.?-.028:s==3.?-.075:0.;}
+`
 const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,uniforms:skyUniform,
   vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`
   varying vec3 v;
   uniform vec3 zenith,horizon,cloud,sunDir,sunColor;
-  uniform float stars,gold,night;
+  uniform float stars,gold,night,season,breeze;
+  uniform bool fineDetail;
   uniform sampler2D weather;
+  ${cloudProjection}
   float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  // The four channels contain seamless noise sampled at different scales.
+  // Project two layers onto the sky and sample toward the sun to shade the
+  // denser cloud banks. The same world rays are used in planar reflections.
+  float cloudMass(vec2 p){
+    vec4 a=texture2D(weather,p);
+    return dot(a.abgr,vec4(.52,.28,.15,.05));
+  }
   void main(){
     vec3 d=normalize(v);
     float h=max(.0,d.y),sd=max(.0,dot(d,sunDir));
-    // Optical path and forward scattering through a thin, layered cloud deck.
-    float aureole=exp(-8.*(1.-sd));
-    float height=1.-exp(-h*mix(6.6,3.3,gold));
-    vec3 s=mix(horizon,zenith,height);
-    vec2 p=d.xz/(h+.085);
-    vec4 low=texture2D(weather,p*.039+vec2(.29,.53));
-    vec2 q2=mat2(.83,.55,-.55,.83)*p;
-    vec4 high=texture2D(weather,q2*vec2(.014,.042)+.04*low.ab);
-    float cumulus=dot(low.abg,vec3(.57,.31,.12));
-    float veil=dot(high.abg,vec3(.50,.32,.10))+.08*low.g;
-    float wisps=texture2D(weather,q2*vec2(.043,.152)+.11*low.ab).b;
-    float overcast=max(gold,night);
-    float base=mix(cumulus,veil,overcast*.81);
-    vec4 fine=texture2D(weather,p*.132+.027*low.ab);
-    float tuft=dot(fine.abg,vec3(.55,.34,.11));
-    base+=(tuft-.5)*(.42-.28*overcast);
-    float cover=smoothstep(.395,.733,base)*smoothstep(.005,.095,h);
-    vec3 shade=mix(zenith,horizon,.32+.25*base);
-    float rim=smoothstep(.43,.63,base)*(1.-smoothstep(.64,.89,base));
-    vec3 bank=mix(shade,cloud,smoothstep(.36,.68,base));
-    bank*=1.+(1.-overcast)*((tuft-.55)*.22+rim*.14);
-    s=mix(s,bank,cover*(.94-.32*overcast));
-    s*=1.+(wisps-.48)*(.042+.14*cover)+(veil-.49)*.18*overcast;
-    s+=sunColor*aureole*(.12+.32*gold)*(.63+veil*.71);
-    s*=1.+(.24*overcast+.08)*(high.b-.5)*smoothstep(.048,.28,h);
     float radial=length(d-sunDir);
-    float glare=.64*exp(-radial*13.)+1.18*exp(-radial*39.);
-    float disc=1.-smoothstep(.008,.017,radial);
-    s+=sunColor*(glare+disc*5.)*(1.-.64*cover)*smoothstep(-.02,.035,d.y);
+    float towardSun=exp(-4.8*(1.-sd));
+    float height=1.-exp(-h*mix(6.1,4.6,gold));
+    vec3 s=mix(horizon,zenith,height);
+    vec2 p=cloudPoint(cameraPosition,d);
+    vec2 wind=mat2(.86,.51,-.51,.86)*p+vec2(.002,-.001)*breeze;
+    vec4 high=texture2D(weather,wind*vec2(.019,.075));
+    vec2 warp=texture2D(weather,p*.081).ab-.5;
+    float wisps=cloudMass(wind*vec2(.056,.089)+warp*.038);
+    float veil=smoothstep(.43,.78,.5*wisps+.3*high.a+.2*high.b)*smoothstep(.04,.28,h);
+    s=mix(s,cloud,veil*(.49-.19*night));
+
+    vec2 bank=cloudBank(p,warp,season,breeze);
+    vec2 stepSun=normalize(sunDir.xz+.00001)*.012;
+    float mass=cloudMass(bank);
+    float tuft=cloudMass(bank*3.8+.05*warp);
+    float base=mass+.38*(tuft-.5)+.18*(wisps-.5);
+    base+=cloudBias(season);
+    float occluder=cloudMass(bank+stepSun);
+    if(fineDetail){
+      vec4 mid=texture2D(weather,bank*2.13+warp*.037);
+      vec4 fine=texture2D(weather,bank*5.23+.038*(mid.ab-.5));
+      vec4 curls=texture2D(weather,bank*11.9+.035*(fine.ab-.5));
+      base+=.21*(mid.b-.5)+.12*(fine.b-.5)+.08*(curls.b-.5);
+      tuft=.37*tuft+.31*mid.a+.21*fine.b+.11*curls.b;
+      occluder=mix(occluder,cloudMass(bank+stepSun*3.3),.35);
+    }
+    float cover=smoothstep(.48,.69,base)*smoothstep(.024,.123,h);
+    float lit=clamp(.46+2.1*(mass-occluder)+.71*(tuft-.5),0.,1.);
+    float edge=(1.-smoothstep(.55,.75,base))*towardSun;
+    vec3 shade=mix(zenith,horizon,.27+.10*tuft)*(.77+.19*lit);
+    vec3 bankColor=mix(shade,cloud,.23+.69*lit);
+    bankColor+=sunColor*(.24+.57*gold)*edge;
+    s=mix(s,bankColor,cover*(.93-.35*night));
+    s+=sunColor*towardSun*(.074+.22*gold)*(1.-.61*cover);
+    float glare=.5*exp(-radial*11.)+1.36*exp(-radial*41.);
+    float disc=1.-smoothstep(.005,.008,radial);
+    s+=sunColor*(glare+disc*8.)*(1.-.85*cover)*smoothstep(-.018,.027,d.y);
     vec2 q=d.xz*775./(1.+h);
     s+=stars*(1.-cover)*.56*smoothstep(.994,1.,hash(floor(q)))*(1.-smoothstep(.0,.52,length(fract(q)-.5)))*smoothstep(.04,.28,h);
     gl_FragColor=vec4(s,1.);
@@ -120,9 +158,8 @@ const glass=texture(128,256,(c,w,h)=>{
   ;['#203746','#668da1','#395369','#233949','#536d78'].forEach((v,i)=>g.addColorStop(i/4,v))
   c.fillStyle=g;c.fillRect(0,0,w,h)
   c.fillStyle='#071f30aa';c.fillRect(0,0,w,19);c.fillRect(0,0,10,h)
-  c.fillStyle='#e8ffff30';c.beginPath();c.moveTo(0,150);c.lineTo(128,56);c.lineTo(128,78);c.lineTo(0,172);c.fill()
-  c.strokeStyle='#172932';c.lineWidth=8;c.strokeRect(0,0,w,h);c.fillStyle='#a3b4b8'
-  c.fillRect(62,0,4,h);c.fillRect(0,65,w,4);c.fillRect(0,216,w,3)
+  // The glass shader draws the glazing beads at screen resolution.
+  c.strokeStyle='#172932';c.lineWidth=8;c.strokeRect(0,0,w,h)
 })
 const matte=new T.MeshLambertMaterial()
 const pane=new T.MeshStandardMaterial({map:glass,roughness:.23,metalness:.28,envMapIntensity:.42}), litPane=pane.clone()
@@ -152,9 +189,13 @@ function frame(x,z,a,draw){
 // Batch repeated parts per spatial cell to cull whole sections of campus.
 function part(kind,color,x,y,z,w,h,d,a=0,material=matte,tilt=0,roll=0){
   const [u,v]=world(x,z)
-  const key=kind+'-'+material.id+'-'+floor((u+150)/300)+'-'+floor((v+150)/300)
+  const key=(hallModel.recording?'hall-':'')+kind+'-'+material.id+'-'+floor((u+150)/300)+'-'+floor((v+150)/300)
   let list=batches.get(key)
-  if(!list){list={kind,geo:forms[kind],material,transforms:[],colors:[]};batches.set(key,list)}
+  if(!list){
+    list={kind,geo:forms[kind],material,transforms:[],colors:[]}
+    batches.set(key,list)
+    if(hallModel.recording)hallModel.groups.push(list)
+  }
   temp.position.set(u,y,v);temp.rotation.set(tilt,angle+a,roll,'YXZ');temp.scale.set(w,h,d)
   temp.updateMatrix();list.transforms.push(...temp.matrix.elements)
   const col=rgb(color);list.colors.push(col.r,col.g,col.b)
@@ -168,15 +209,19 @@ function beam(c,p,q,r,depth=r){
   part('box',c,x+dx/2,y+dy/2,z+dz/2,r,depth,hypot(dx,dy,dz),Math.atan2(dx,dz),matte,-Math.atan2(dy,hypot(dx,dz)))
 }
 function commit(){
-  for(const {kind,geo,material,transforms,colors} of batches.values()){
+  for(const list of batches.values()){
+    const {kind,geo,material,transforms,colors}=list
     const mesh=detailManager.instances(kind,geo,material,transforms,colors)
+    list.mesh=mesh
     mesh.receiveShadow=material!==ao
     mesh.castShadow=material===matte||!!material.userData.castShadow
     scene.add(mesh)
   }
   batches.clear()
 }
-const polyPos=[],polyColors=[],roadPos=[],roadColors=[]
+const polyPos=[],polyColors=[],roadPos=[],roadColors=[],roadProfile=[]
+let roadWorks
+const pavementPos=[],pavementColors=[],pavementUV=[]
 function triangle(c,...pts){
   const color=rgb(c)
   for(const [x,y,z] of pts){
@@ -192,12 +237,22 @@ function polygons(pos,colors,cast=false,surface=null){
   const m=new T.Mesh(geo,surface||new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
   if(cast)naturalFinish(m.material)
   m.castShadow=cast;m.receiveShadow=true;scene.add(m)
+  return m
 }
 function finish(){
   commit()
   polygons(polyPos,polyColors,true)
-  polygons(roadPos,roadColors,false,asphalt)
-  polyPos.length=polyColors.length=roadPos.length=roadColors.length=0
+  // Thin paths receive tree shadows. Keeping them out of the caster mesh
+  // avoids bands of self-shadow in low morning light.
+  const walk=polygons(pavementPos,pavementColors)
+  walk.geometry.setAttribute('uv',new T.Float32BufferAttribute(pavementUV,2))
+  pavementFinish(walk.material)
+  pavementPos.length=pavementColors.length=pavementUV.length=0
+  const road=polygons(roadPos,roadColors,false,asphalt)
+  road.geometry.setAttribute('roadProfile',new T.Float32BufferAttribute(roadProfile,4))
+  road.geometry.setAttribute('roadWorks',new T.BufferAttribute(roadWorks,2))
+  roadWorks=null
+  polyPos.length=polyColors.length=roadPos.length=roadColors.length=roadProfile.length=0
 }
 function sign(str,x,y,z,w,h,color='#3c3933',font='serif'){
   const map=texture(2048,256,(c,W,H)=>{
@@ -205,59 +260,196 @@ function sign(str,x,y,z,w,h,color='#3c3933',font='serif'){
     c.font='bold 194px "STKaiti","KaiTi","AR PL UKai CN","Noto Serif CJK SC",'+font
     Array.from(str).forEach((s,i)=>c.fillText(s,W*(i+.5)/str.length,H*.5))
   })
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map,transparent:true,alphaTest:.2}))
+  const lettering=new T.MeshLambertMaterial({map,transparent:true,alphaTest:.2})
+  lettering.onBeforeCompile=shader=>{
+    shader.uniforms.signLight=facadeLight
+    shader.fragmentShader='uniform float signLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight+=diffuseColor.rgb*vec3(.62,.39,.18)*signLight;
+      #include <opaque_fragment>`)
+  }
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),lettering)
   const [u,v]=world(x,z);m.position.set(u,y,v);m.rotation.y=angle;scene.add(m)
+  return m
 }
 function mark(x,z,w,d){
   const [u,v]=world(x,z);footprints.push({x:u,z:v,w,d,a:angle})
 }
-function ground(x,z){
-  const slope=clamp((z-43)/46)*11+clamp((z-108)/50)*9+clamp((z-172)/50)*9
-  const near=1-smooth(84,176,abs(x))
-  let y=mix(-29*smooth(35,302,z),-slope,near)
-  const hill=exp(-(((x+34)/127)**2+((z+166)/91)**2))
-  y+=hill*34*smooth(-24,-93,z)*(1-smooth(210,310,abs(x)))
-  y+=6*exp(-(((x-144)/83)**2+((z+92)/62)**2))*smooth(-26,-58,z)
-  y+=smooth(480,975,hypot(x,z))*(3*sin(x/117)+2.3*cos(z/83))
-  y=mix(y,-24,smooth(190,298,x)*smooth(151,260,z)*(1-smooth(550,682,x)))
-  y=mix(y,-29,(1-smooth(143,240,abs(x)))*smooth(215,275,z))
-  if(x < -695)y=mix(y,0,smooth(-695,-767,x)*smooth(-580,-456,z))
-  // Level terraces for the libraries, auditorium and additional playing fields.
-  for(const [u,v,w,d] of [[320,-909,101,119],[194,-485,141,144],[397,-188,149,145],[-230,-788,49,47]]){
-    const t=max(abs(x-u)-w,abs(z-v)-d)
-    if(t<41)y=mix(0,y,smooth(0,41,t))
+// The baked surface is shared by the ground mesh, streets and first-person
+// camera. Coordinates refer to grid nodes, not the centres of raster cells.
+const terrainStep=8,terrainSize=384
+const heights=(()=>{
+  const data=atob(terrainBytes),values=new Float32Array((terrainSize+1)**2)
+  let h=0,i=0
+  for(let j=0;j<data.length;){
+    const b=data.charCodeAt(j++)
+    if(b===128){
+      const lo=data.charCodeAt(j++),hi=data.charCodeAt(j++)
+      h=lo+((hi<<24)>>16)
+    }else h+=b>127?b-256:b
+    values[i++]=h/32
   }
-  return y
+  if(i!==values.length)throw Error('Invalid campus elevation grid')
+  return values
+})()
+// Monotonic cubic slopes keep level playing fields and lakes horizontal,
+// without introducing a change of camera velocity at each grid boundary.
+function gradeCurve(a,b,c,d,t){
+  const h=c-b
+  if(!h)return b
+  const l=b-a,r=d-c
+  const u=l*h>0?2*l*h/(l+h):0,v=r*h>0?2*r*h/(r+h):0
+  return b+t*(u+t*(3*h-2*u-v+t*(u+v-2*h)))
+}
+function ground(x,z){
+  if(abs(x)<=86&&z>=-27&&z<=108||abs(x)<=47&&z>108&&z<=224){
+    return -11*clamp((z-43)/46)-9*clamp((z-108)/50)-9*clamp((z-172)/50)
+  }
+  const u=clamp(x/terrainStep+terrainSize/2,0,terrainSize)
+  const v=clamp(z/terrainStep+terrainSize/2,0,terrainSize)
+  const i=min(terrainSize-1,floor(u)),j=min(terrainSize-1,floor(v))
+  function row(k){
+    const p=clamp(k,0,terrainSize)*(terrainSize+1)+i
+    return gradeCurve(heights[i?p-1:p],heights[p],heights[p+1],heights[p+(i<terrainSize-1?2:1)],u-i)
+  }
+  return gradeCurve(row(j-1),row(j),row(j+1),row(j+2),v-j)
+}
+// Ground cover needs the visible mesh, including the cuts below road edges.
+// Use the exact diagonal of the fine terrain patches along paths.
+let soilVertices
+function soilHeight(x,z){
+  const n=terrainSize,u=x/terrainStep+n/2,v=z/terrainStep+n/2,i=floor(u),j=floor(v)
+  if(i<0||j<0||i>=n||j>=n)return ground(x,z)-.25
+  const a=u-i,b=v-j,k=j*(n+1)+i,h=soilVertices
+  return a+b<=1?h.getY(k)*(1-a-b)+h.getY(k+1)*a+h.getY(k+n+1)*b:
+    h.getY(k+n+2)*(a+b-1)+h.getY(k+1)*(1-b)+h.getY(k+n+1)*(1-a)
 }
 function land(){
-  const n=384,step=8,p=[],colors=[],ix=[]
+  const n=terrainSize,step=terrainStep,p=[],colors=[],ix=[]
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const x=step*(i-n/2),z=step*(j-n/2),y=ground(x,z)
-    const col=rgb(0x708e48).lerp(rgb(0xa8ad65),.30+.14*cos(x*.061+z*.021)+.11*sin(z*.09)+range(-.05,.06))
+    const col=rgb(0x627c41).lerp(rgb(0xa9a368),.30+.14*cos(x*.061+z*.021)+.11*sin(z*.09)+range(-.05,.06))
     col.lerp(rgb(0x618555),smooth(400,1160,hypot(x,z))*.89)
-    p.push(abs(x)===40?x*1.122:x,(abs(x)<=40&&z>=40&&z<=88?-11.36:y)-.25,z);colors.push(col.r,col.g,col.b)
+    p.push(abs(x)===40&&z>=40&&z<=88?x*1.122:x,(abs(x)<=40&&z>=40&&z<=88?-11.36:y)-.25,z);colors.push(col.r,col.g,col.b)
     const a=j*(n+1)+i
     if(i<n&&j<n)ix.push(a,a+n+1,a+1,a+1,a+n+1,a+n+2)
   }
+  cutRoadbed(p)
   const g=new T.BufferGeometry();g.setIndex(ix);g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals()
+  soilVertices=g.attributes.position
   const lawn=new T.MeshLambertMaterial({vertexColors:true})
   naturalFinish(lawn,true)
-  detailManager.ground(scene,g,lawn,n,step)
-  const surround=new T.Mesh(new T.CircleGeometry(3200,96),new T.MeshLambertMaterial({color:0x608a74}))
-  surround.rotation.x=-PI/2;surround.position.y=-82;scene.add(surround)
-  // Each mountain belt has a ridgeline and folded slopes fading into haze.
+  detailManager.ground(scene,g,lawn,n,step,(x,z,r)=>{
+    for(let i=floor((x-r)/24);i<=(x+r)/24;i++)for(let j=floor((z-r)/24);j<=(z+r)/24;j++)
+      if(roadCells.has(i*1024+j))return true
+    return false
+  })
+  outskirts(g,lawn,n)
+  mountains()
+}
+// Continue the exact boundary vertices of the detailed square terrain into
+// the foothills. The aerial view can see well beyond the mapped campus.
+function outskirts(terrain,material,n){
+  const p=[],colors=[],idx=[],row=n+1,segments=n*4,steps=6
+  const source=terrain.attributes.position,tint=terrain.attributes.color
+  for(let i=0;i<segments;i++){
+    const k=i%n
+    const id=[k,n+k*row,n*row+n-k,(n-k)*row][floor(i/n)]
+    const x=source.getX(id),z=source.getZ(id),y=source.getY(id),radius=hypot(x,z)
+    const base=rgb(0).fromBufferAttribute(tint,id)
+    const far=rgb(0x3b6054).multiplyScalar(.86+.21*sin(x*.013)+.14*cos(z*.026))
+    for(let j=0;j<=steps;j++){
+      const t=j/steps,s=mix(1,3800/radius,t)
+      const rolling=9*sin(x*.021+t*7)+17*cos(z*.009-t*5)
+      const height=mix(y,-89,t)+rolling*sin(PI*t)
+      const c=base.clone().lerp(far,smooth(0,.66,t))
+      p.push(x*s,height,z*s);colors.push(c.r,c.g,c.b)
+      if(j===steps)continue
+      const u=i*(steps+1)+j,v=((i+1)%segments)*(steps+1)+j
+      idx.push(u,v,u+1,u+1,v,v+1)
+    }
+  }
+  const g=new T.BufferGeometry();g.setIndex(idx)
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  scene.add(new T.Mesh(g,material))
+}
+function mountains(){
+  // A common shader keeps relief visible beyond the dense campus fog.
+  // The fourth vertex channel identifies successive, hazier ridge belts.
+  const ridgeMaterial=new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms:{
+      weather:skyUniform.weather,haze:{value:scene.fog.color},sunDir:skyUniform.sunDir,
+      sky:skyUniform.zenith,disk:skyUniform.sunColor
+    },
+    vertexShader:`
+      attribute vec4 ridge;
+      varying vec4 paint;
+      varying vec3 slope,site;
+      void main(){
+        site=position;paint=ridge;slope=normal;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec4 paint;
+      varying vec3 slope,site;
+      uniform vec3 haze,sunDir,sky,disk;
+      uniform sampler2D weather;
+      void main(){
+        vec3 n=normalize(slope);
+        if(n.y<0.)n=-n;
+        vec3 ray=site-cameraPosition;
+        float facing=max(0.,dot(n,sunDir));
+        float solar=max(dot(normalize(ray),sunDir),0.);
+        vec2 uv=site.xz*.00051+site.y*vec2(.00022,.00073);
+        vec4 growth=texture2D(weather,uv);
+        float forest=.84+dot(growth-.5,vec4(.21,.31,.42,.62));
+        vec4 woods=texture2D(weather,uv*3.71+.072*growth.ab);
+        float folded=dot(growth.abg,vec3(.44,.27,.09))+.20*woods.a;
+        float high=smoothstep(-50.,132.+paint.a*145.,site.y);
+        vec3 trees=paint.rgb*forest*(sky*.53+disk*facing*.94);
+        float mist=.48+.24*paint.a+.23*(1.-high)+.09*smoothstep(1100.,3750.,length(ray));
+        mist+=high*(1.-.72*paint.a)*(.18*(folded-.5)+.032*facing);
+        vec3 air=haze*mix(vec3(.79,.91,1.02),vec3(1.),paint.a);
+        air+=disk*.24*pow(solar,6.)*(1.-.35*high);
+        vec3 c=mix(trees,air,clamp(mist,.4,.97));
+        // From above, the foot of the first ridge meets the surrounding lawn.
+        float aerial=smoothstep(300.,1250.,cameraPosition.y)*(1.-.82*paint.a);
+        vec3 foothill=vec3(.175,.269,.132)*(sky*.35+disk*(.42+.42*facing));
+        foothill*=.74+.43*forest;
+        c=mix(c,mix(foothill,haze,.19+.37*high),aerial);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`
+  })
+  // Independent periodic ridge profiles break up regular, repeated folds.
+  const n=1024,rows=8
+  let state=9872
+  const heights=Float32Array.from({length:n},()=>{
+    state=Math.imul(1664525,state)+1013904223>>>0
+    return state/2147483648-1
+  })
+  function ridge(x,stride){
+    const i=floor(x/stride),t=smooth(0,1,x/stride-i)
+    return mix(heights[(i*stride)&(n-1)],heights[((i+1)*stride)&(n-1)],t)
+  }
   for(let k=0;k<4;k++){
-    const p=[],cols=[],idx=[],n=690,rows=8
+    const p=[],cols=[],idx=[]
+    const color=rgb([0x375549,0x355263,0x345776,0x456788][k])
     for(let i=0;i<=n;i++){
       const a=i/n*TAU,r=2070+416*k+85*sin(7*a+k)
       const peak=100+60*k+41*sin(6*a+2*k)+19*sin(12*a-3*k)+8*cos(27*a)+7*cos(59*a)+4*sin(119*a)
       for(let j=0;j<=rows;j++){
-        const t=j/rows,wave=.37*sin(16*a+2*t)+.4*cos(32*a-5*t)+.29*sin(67*a+3*t)+.14*sin(147*a-t*4)
-        const rad=r*(.78+.22*t)+wave*39
-        const y=mix(-96,peak,t)+wave*37*sin(t*PI)+5*cos(156*a-j*.8)
+        const t=j/rows,u=i+k*211
+        const wave=ridge(u,32)+.43*ridge(u+7*t,16)
+        const x=u+wave*t*9
+        const spurs=ridge(x,8)+.55*ridge(x,4)+.26*ridge(x,2)
+        const rad=r*(.78+.22*t)+wave*37
+        const arch=sin(t*PI)
+        const y=mix(-96,peak,t)+wave*(11+29*arch)+spurs*(8+14*arch)+3*ridge(x,1)
         p.push(rad*sin(a),y,rad*cos(a))
-        const c=rgb([0x2c6163,0x305d72,0x335b81,0x457395][k]).multiplyScalar(.99+.16*wave+.09*sin(11*a))
-        cols.push(c.r,c.g,c.b)
+        const shade=.98+.21*wave+.13*spurs
+        cols.push(color.r*shade,color.g*shade,color.b*shade,k/3)
         if(i<n&&j<rows){
           const u=i*(rows+1)+j,v=u+rows+1
           idx.push(u,v,u+1,v,v+1,u+1)
@@ -265,51 +457,162 @@ function land(){
       }
     }
     const g=new T.BufferGeometry();g.setIndex(idx)
-    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(cols,3))
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+    g.setAttribute('ridge',new T.Float32BufferAttribute(cols,4))
     g.computeVertexNormals()
-    const layer=new T.Mesh(g,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
-    // Fog saturates over kilometres. Keep the near ridges slightly darker
-    // than the rear ridge, with mist below the crests.
-    layer.material.onBeforeCompile=shader=>{
-      shader.uniforms.ridgeShade={value:.24-.06*k}
-      shader.fragmentShader='uniform float ridgeShade;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`
-        #include <fog_fragment>
-        gl_FragColor.rgb*=1.-ridgeShade*smoothstep(650.,1780.,vFogDepth);
-      `)
-    }
-    scene.add(layer)
+    scene.add(new T.Mesh(g,ridgeMaterial))
   }
 }
-function ribbon(pts,w,c,y=.06,flat=null,offset=0){
-  let prev
+// Index only the built carriageways. Walking uses the same two triangles
+// per span as the asphalt, including on bends and across sloping junctions.
+const roadCells=new Map(),verges=[]
+// Lower just the terrain triangles that would break through a pavement.
+// The CPU mesh uses the same diagonal as the finest terrain index buffer.
+function cutRoadbed(vertices){
+  const n=terrainSize,row=n+1,half=n/2,step=terrainStep
+  function cut(x,y,z){
+    const u=x/step+half,v=z/step+half,i=floor(u),j=floor(v)
+    if(i<0||j<0||i>=n||j>=n)return
+    const a=u-i,b=v-j,k=3*(i+row*j)+1
+    const rise=a+b<=1
+      ? vertices[k]*(1-a-b)+vertices[k+3]*a+vertices[k+3*row]*b
+      : vertices[k+3*(1+row)]*(a+b-1)+vertices[k+3]*(1-b)+vertices[k+3*row]*(1-a)
+    const excess=rise-y+.09
+    if(excess>0){
+      vertices[k]-=excess;vertices[k+3]-=excess
+      vertices[k+3*row]-=excess;vertices[k+3*(row+1)]-=excess
+    }
+  }
+  for(let i=0;i<roadPos.length;i+=9){
+    for(let j=0;j<=4;j++)for(let k=0;k<=4-j;k++){
+      const a=j*.25,b=k*.25,c=1-a-b
+      cut(roadPos[i]*a+roadPos[i+3]*b+roadPos[i+6]*c,
+          roadPos[i+1]*a+roadPos[i+4]*b+roadPos[i+7]*c,
+          roadPos[i+2]*a+roadPos[i+5]*b+roadPos[i+8]*c)
+    }
+  }
+}
+function roadFloor(x,z,base=-Infinity,ignore=null){
+  const cell=roadCells.get(floor(x/24)*1024+floor(z/24))
+  if(!cell)return base
+  for(const [a,b,c,route] of cell){
+    if(route===ignore)continue
+    const u=b[0]-a[0],v=b[2]-a[2],r=c[0]-a[0],s=c[2]-a[2],det=u*s-r*v
+    if(abs(det)<.00001)continue
+    const m=((x-a[0])*s-(z-a[2])*r)/det,n=((z-a[2])*u-(x-a[0])*v)/det
+    if(m>=0&&n>=0&&m+n<=1)
+      base=max(base,a[1]+m*(b[1]-a[1])+n*(c[1]-a[1]))
+  }
+  return base
+}
+function asphaltTriangle(a,b,c,route){
+  const tint=rgb(0x626668),tri=[a,b,c]
+  for(const p of tri){
+    roadPos.push(...p);roadColors.push(tint.r,tint.g,tint.b)
+  }
+  tri.push(route)
+  const l=floor(min(a[0],b[0],c[0])/24),r=floor(max(a[0],b[0],c[0])/24)
+  const s=floor(min(a[2],b[2],c[2])/24),n=floor(max(a[2],b[2],c[2])/24)
+  for(let i=l;i<=r;i++)for(let j=s;j<=n;j++){
+    const key=i*1024+j
+    if(!roadCells.has(key))roadCells.set(key,[])
+    roadCells.get(key).push(tri)
+  }
+}
+function stoneBand(color,a,b,c,d,u,v,start,end){
+  const tint=rgb(color)
+  for(const point of [a,d,b,b,d,c]){
+    pavementPos.push(...point)
+    pavementColors.push(tint.r,tint.g,tint.b)
+  }
+  pavementUV.push(u,start,u,end,v,start,v,start,u,end,v,end)
+}
+function pave(pts,w,road){
+  paths.push({pts,w,road})
+  const half=w/2
+  // Keep paint, verge and kerb on one cross section. A small camber drains
+  // each half towards its edge. The outer face joins the bank below it.
+  let prev,length=0
   for(let i=0;i<pts.length;i++){
     const p=pts[i],b=pts[max(0,i-1)],e=pts[min(i+1,pts.length-1)]
-    const a=Math.atan2(e.x-b.x,e.z-b.z)
-    const edges=[-1,1].map(side=>{
-      const x=p.x+cos(a)*(offset+side*w/2),z=p.z-sin(a)*(offset+side*w/2)
-      return [x,(flat??ground(x,z))+y,z]
+    const a=Math.atan2(e.x-b.x,e.z-b.z),nx=cos(a),nz=-sin(a)
+    p.y=ground(p.x,p.z)
+    const side=h=>ground(p.x+nx*h,p.z+nz*h)
+    const cross=clamp((side(half)-side(-half))/w,-.032,.032)
+    const deck=(u,y=0)=>[p.x+nx*u,p.y+.12+cross*u-.009*abs(u)+y,p.z+nz*u]
+    if(!road){
+      const at=(u,h)=>[p.x+nx*u,side(u)+h,p.z+nz*u]
+      const row=[at(-half-.9,.03),at(-half,.12),at(half,.12),at(half+.9,.03)]
+      if(prev){
+        const end=length+hypot(p.x-b.x,p.z-b.z),u=[-.9,0,w,w+.9]
+        for(let j=0;j<3;j++)stoneBand(j===1?0xb2a28c:0xc8c6b6,prev[j],prev[j+1],row[j+1],row[j],u[j],u[j+1],length,end)
+        for(const j of [0,3]){
+          const foot=v=>[v[0],v[1]-.85,v[2]]
+          quad(0x867a65,prev[j],row[j],foot(row[j]),foot(prev[j]))
+        }
+        length=end
+      }
+      prev=row
+      continue
+    }
+    const row=[-1,1].map(s=>{
+      const u=half*s,v=(half+.9)*s
+      return [deck(0),deck(u),deck(u,.11),deck(v,.11),[p.x+nx*v,side(v)-.7,p.z+nz*v]]
     })
     if(prev){
-      if(c===0x686d6f||c===0x858c87){
-        // Keep the mapped roadway separate from bright paint and kerbs.
-        const tint=rgb(0x626668)
-        for(const p of [prev[0],prev[1],edges[1],prev[0],edges[1],edges[0]]){
-          roadPos.push(...p);roadColors.push(tint.r,tint.g,tint.b)
-        }
-      }else quad(c,prev[0],prev[1],edges[1],edges[0])
+      const end=length+hypot(p.x-b.x,p.z-b.z)
+      for(let j=0;j<2;j++){
+        const left=prev[j],right=row[j]
+        asphaltTriangle(left[0],left[1],right[1],pts)
+        asphaltTriangle(left[0],right[1],right[0],pts)
+        // Signed offset, half width, station and kerb flag. Paint shares
+        // the actual cambered road, even where adjacent triangles twist.
+        const profile=roadProfile.length,u=j?half:-half
+        roadProfile.push(0,half,length,0, u,half,length,0, u,half,end,0,
+          0,half,length,0, u,half,end,0, 0,half,end,0)
+        verges.push({left,right,pts,length,end,profile,index:i-1})
+      }
+      length=end
     }
-    prev=edges
+    prev=row
   }
 }
-function path(data,w=7,road=false,loop=false,flat=null){
-  const curve=new T.CatmullRomCurve3(data.map(([x,z])=>V(x,0,z)),loop)
-  const pts=curve.getSpacedPoints(Math.ceil(curve.getLength()/4))
-  paths.push({pts,w,road})
-  ribbon(pts,w+1.8,road?0xd6cdb5:0xe9dcbf,.01,flat)
-  ribbon(pts,w,road?0x858c87:0xceb597,.1,flat)
-  if(road){
-    for(const s of [-1,1])ribbon(pts,.24,0xf4f0d7,.17,flat,s*(w/2-.7))
-    for(let i=0;i<pts.length-1;i+=3)ribbon(pts.slice(i,i+2),.19,0xf6de9c,.18,flat)
+// Wait until all branches are present before closing the sides of a road.
+function finishJunctions(){
+  roadWorks=new Float32Array(roadPos.length/3*2)
+  for(const {left,right,pts,length,end,profile,index} of verges){
+    const a=left[2],b=right[2]
+    // Keep crack texture phase continuous through junctions, but vary it
+    // between streets. A signed station identifies a lid (+) or inlet (-).
+    const phase=(pts[0].x*.39+pts[0].z*.78)%32
+    const offset=profile/2
+    for(let j=offset;j<offset+12;j+=2)roadWorks[j]=phase
+    if(roadFloor((a[0]+b[0])/2,(a[2]+b[2])/2,-Infinity,pts)>-Infinity)continue
+    for(let i=profile+3;i<profile+24;i+=4)roadProfile[i]=1
+    if(index>=3&&index<pts.length-3&&end-length>1.8){
+      const positive=roadProfile[profile+4]>0
+      const lid=positive&&index%15===5&&roadProfile[profile+1]>2
+      const inlet=index%8===(positive?7:5)
+      if(lid||inlet){
+        const t=(lid?1.23:roadProfile[profile+1]-.206)/roadProfile[profile+1]
+        const x=mix(left[0][0]+right[0][0],a[0]+b[0],t)*.5
+        const z=mix(left[0][2]+right[0][2],a[2]+b[2],t)*.5
+        if(roadFloor(x,z,-Infinity,pts)===-Infinity){
+          const station=(length+end)*.5*(lid?1:-1)
+          for(let j=offset+1;j<offset+12;j+=2)roadWorks[j]=station
+        }
+      }
+    }
+    if(!resources.constrained)roadLeaves.add(left[1],right[1],left[0])
+    // Unwrap the 11 cm riser and the top of the kerb together, outside
+    // the UV range used by pedestrian paths (which starts at -0.9).
+    stoneBand(0xada595,left[1],left[2],right[2],right[1],-2.11,-2,length,end)
+    stoneBand(0xcac6b9,left[2],left[3],right[3],right[2],-2,-1.1,length,end)
+    quad(0x957e67,left[3],left[4],right[4],right[3])
   }
-  return pts
+  verges.length=0
+}
+function path(data,w,road=false){
+  const curve=new T.CatmullRomCurve3(data.map(([x,z])=>V(x,0,z)))
+  pave(curve.getSpacedPoints(Math.ceil(curve.getLength()/4)),w,road)
 }

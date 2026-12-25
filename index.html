@@ -25,6 +25,7 @@
     <div class="campus">呈贡校区<small>CHENGGONG CAMPUS</small></div>
   </div>
   <nav>
+    <button id="photoEntry" class="glass" data-icon="camera" title="打开四季相机（C）"><span>四季相机</span></button>
     <div class="sunControls">
     <div class="switch glass" aria-label="切换时间">
       <button data-time="0" title="晴昼" data-icon="day">白昼</button>
@@ -35,7 +36,7 @@
       <button id="sunPlay" data-icon="play" title="播放日落与亮灯"></button>
       <output id="clock" for="sunTime">19:15</output>
       <input id="sunTime" type="range" min="510" max="1200" step="1" value="1155" aria-label="模拟时刻" title="拖动调整时间">
-      <button id="rain" data-icon="rain" title="切换雨后路面（P）" aria-pressed="false"></button>
+      <button id="rain" data-icon="rain" title="切换路面和墙面干湿（P）" aria-pressed="false"></button>
       <button id="lamps" data-icon="lamp" title="切换校园灯光（E）"><span>点灯</span></button>
     </div>
     </div>
@@ -46,6 +47,7 @@
 </header>
 <aside id="tools">
   <button id="toEast" class="circle glass" title="东门运动区" data-icon="swim"></button>
+  <button id="spray" class="circle glass" title="切换图书馆喷泉（F）" data-icon="water" aria-pressed="true" hidden></button>
   <button id="reset" class="circle glass" title="复位当前视角" data-icon="focus"></button>
   <button id="labels" class="circle glass" title="隐藏地标标签" data-icon="tag"></button>
   <div class="zoom glass">
@@ -64,6 +66,9 @@
   <div class="commands">
     <button id="places" data-icon="grid">地标导览</button>
     <button id="lakeView" data-icon="water" hidden>湖畔观景</button>
+    <button id="roseView" data-icon="rose" hidden>花田近景</button>
+    <button id="fieldView" data-icon="lavender" hidden>云山花海</button>
+    <button id="fountainView" data-icon="water" hidden>喷泉近景</button>
     <button id="gymView" data-icon="gym" hidden>转角视角</button>
     <button id="indoor" data-icon="swim" hidden>进入泳馆</button>
     <button id="tour" data-icon="play">自动游览</button>
@@ -77,12 +82,136 @@
 <div id="walkUI" hidden>
   <div id="stick"><div></div></div>
   <div id="walkHint">W A S D 移动　·　拖动环顾</div>
+  <div id="grade" hidden><b></b><span></span></div>
   <button id="exitWalk" data-icon="back">退出步行</button>
 </div>
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">地图数据 © OpenStreetMap 贡献者</a>
+<section id="photoUI" hidden aria-label="四季相机">
+  <div class="photoTop">
+    <button id="leavePhoto" data-icon="back" title="返回漫游（Esc）"><span>返回漫游</span></button>
+    <label class="locationPick"><span id="photoPlace"></span><span data-icon="down"></span>
+      <select id="shotSelect" aria-label="切换推荐机位或校园地标">
+        <option value="" disabled selected>选择机位</option>
+        <optgroup label="推荐机位">
+          <option value="lavender">云山 · 盛夏薰衣草</option>
+          <option value="yunshan">云山 · 春日钟楼</option>
+          <option value="lavender-dusk">云山 · 花海落日</option>
+          <option value="roses">玫瑰园 · 四月花田</option>
+          <option value="lake">泽湖 · 暮色归鸟</option>
+          <option value="spring">明远楼 · 春日长阶</option>
+          <option value="brick">明远楼 · 红砖窗景</option>
+          <option value="study">明远楼 · 夜读灯影</option>
+          <option value="eaves">明远楼 · 陶瓦屋脊</option>
+          <option value="summer">游泳馆 · 盛夏云湖</option>
+          <option value="fountain">图书馆 · 喷泉倒影</option>
+          <option value="portico">图书馆 · 柱廊映泉</option>
+          <option value="autumn">图书馆 · 秋日穹顶</option>
+          <option value="winter">钟楼 · 冬日晨光</option>
+          <option value="avenue">北门 · 坡道暮灯</option>
+          <option value="morning">东门体育馆 · 清晨侧光</option>
+          <option value="dusk">东门体育馆 · 雨后暮色</option>
+          <option value="rain">东门体育馆 · 门厅雨夜</option>
+        </optgroup>
+        <optgroup label="建筑与街道">
+          <option value="wing">明远楼 · 转角窗影</option>
+          <option value="ironwork">北门 · 雨水井盖</option>
+          <option value="inlet">东门 · 雨后路缘</option>
+        </optgroup>
+        <optgroup label="林荫与花径">
+          <option value="north-canopy">北门 · 树影长阶</option>
+          <option value="east-canopy">东门 · 林下晨光</option>
+          <option value="east-autumn">东门 · 金秋透光</option>
+          <option value="lavender-walk">云山 · 花间小径</option>
+          <option value="rose-walk">玫瑰园 · 四月田埂</option>
+        </optgroup>
+        <optgroup label="校门">
+          <option value="gate-north">北门 · 双塔与明远楼</option>
+          <option value="gate-east">东门 · 弧墙与分车岛</option>
+          <option value="gate-west">西门 · 林荫广场</option>
+          <option value="gate-south-1">南一门 · 双侧门岗</option>
+          <option value="gate-south-2">南二门 · 林间坡道</option>
+        </optgroup>
+        <optgroup label="图书馆广场">
+          <option value="library-am">清晨 · 喷泉初光</option>
+          <option value="library-noon">正午 · 穹顶与水花</option>
+          <option value="library-dusk">黄昏 · 长阶夕照</option>
+          <option value="library-rain">雨夜 · 广场倒影</option>
+          <option value="library-life">树下阅读</option>
+          <option value="library-lamps">雨后 · 书灯小径</option>
+        </optgroup>
+        <optgroup id="photoSpots" label="全部地标"></optgroup>
+      </select>
+    </label>
+    <div class="photoTools">
+      <button id="frameShape" data-icon="ratio" title="切换画幅"><span>16:9</span></button>
+      <button id="gridToggle" data-icon="thirds" title="三分构图线（G）" aria-pressed="false"></button>
+      <button id="photoRain" data-icon="rain" title="雨后路面与墙面（P）" aria-pressed="false"></button>
+      <button id="motionToggle" data-icon="wind" title="云影、风、行人、飞鸟与水波" aria-pressed="false"><span>动态</span></button>
+      <button id="drift" data-icon="orbit" title="缓慢运镜" aria-pressed="false"><span>运镜</span></button>
+    </div>
+  </div>
+  <div id="viewSlot">
+    <div id="finder">
+      <div id="thirds" hidden></div>
+      <div id="lenses" aria-label="镜头倍率">
+        <button data-lens=".7">0.7×</button><button data-lens="1" aria-pressed="true">1×</button>
+        <button data-lens="1.6">1.6×</button><button data-lens="2.5">2.5×</button>
+      </div>
+    </div>
+  </div>
+  <div class="photoDock">
+    <div class="photoLight">
+      <div id="seasons" aria-label="季节">
+        <button data-season="0"><i></i>春樱</button><button data-season="1"><i></i>盛夏</button>
+        <button data-season="2"><i></i>金秋</button><button data-season="3"><i></i>暖冬</button>
+      </div>
+      <label class="photoTime"><output id="photoClock" for="photoTime"></output>
+        <input type="range" min="510" max="1200" step="1" id="photoTime" aria-label="取景时刻">
+      </label>
+    </div>
+    <button id="shutter" title="拍照（空格）" aria-label="拍照"><span></span></button>
+    <div class="photoOutput">
+      <div id="prints" aria-label="照片样式">
+        <button data-print="photo">照片</button>
+        <button data-print="postcard" aria-pressed="true">明信片</button>
+        <button data-print="series">四季组照</button>
+      </div>
+      <span id="printHint">附地点、季节与取景时刻</span>
+    </div>
+  </div>
+</section>
+<dialog id="proof" aria-label="照片预览">
+  <div id="proofModes" hidden>
+    <button id="showSeries" aria-pressed="true">四季组照</button>
+    <button id="showSplit" aria-pressed="false">滑动对照</button>
+  </div>
+  <img id="proofImage" alt="校园照片预览">
+  <div id="comparison" hidden>
+    <div class="pairPick">
+      <select id="leftSeason" aria-label="左侧季节"></select>
+      <button id="swap" data-icon="swap" title="交换左右照片"></button>
+      <select id="rightSeason" aria-label="右侧季节"></select>
+    </div>
+    <div id="splitArea">
+      <canvas id="splitImage" aria-label="同一机位的双季对照"></canvas>
+      <div id="divider"><span data-icon="swap"></span></div>
+      <input type="range" min="0" max="100" id="splitRange" aria-label="拖动对照分界线">
+    </div>
+  </div>
+  <div class="proofActions"><button id="retake" data-icon="back">继续取景</button>
+    <a id="savePhoto" data-icon="download" download>保存照片</a>
+  </div>
+</dialog>
 <div id="toast" role="status"></div>
 <dialog id="modal">
   <div class="dialogTop"><h2></h2><button id="close" data-icon="close" title="关闭"></button></div>
+  <section id="slopes" hidden aria-label="花园和坡道">
+    <button id="findLavender" data-icon="lavender">云山花海</button>
+    <button id="findRoses" data-icon="rose">玫瑰园</button>
+    <button data-hill="uphill"><svg viewBox="0 0 44 20" aria-hidden="true"><path d="M2 17C18 17 24 4 42 3"/></svg>北门上坡</button>
+    <button data-hill="downhill"><svg viewBox="0 0 44 20" aria-hidden="true"><path d="M2 3C18 3 24 16 42 17"/></svg>云山下坡</button>
+    <button data-hill="ridge"><svg viewBox="0 0 44 20" aria-hidden="true"><path d="M2 15Q13 1 23 10T42 5"/></svg>环山弯道</button>
+  </section>
   <section id="list"></section>
   <section id="bigmap"><canvas width="1600" height="1100"></canvas><div id="mapspots"></div></section>
   <div id="mapKey" hidden></div>
@@ -90,26 +219,31 @@
     <div class="modes" role="group" aria-label="画质模式">
       <button data-mode="eco"><b>节能</b><span>降低分辨率，暂停额外的光影处理。适合同时运行其他软件。</span></button>
       <button data-mode="auto"><b>自动</b><span>移动时根据负载调节清晰度，停下后恢复细节。</span></button>
-      <button data-mode="fine"><b>精细</b><span>提高静态画面分辨率和阴影采样，适合近距离观察。</span></button>
+      <button data-mode="fine"><b>精细</b><span>近看建筑、树木与雨后倒影。设备支持时增强云层、路面积水和环境光。</span></button>
     </div>
-    <label><input type="checkbox" id="waves">停下时继续显示水波</label>
+    <label><input type="checkbox" id="waves">停下时继续显示云影、风、行人、水波、喷泉与飞鸟</label>
     <p id="deviceNote"></p>
   </section>
   <section id="guide">
     <p>点右侧绿色图标可在两馆之间切换。点「进入泳馆」走到池边。选「东门体育馆」后，点「转角视角」查看侧墙题字，点「正面视角」回到门厅前。</p>
     <dl>
+      <dt>取景</dt><dd>按 C 打开四季相机，点顶部地名选择推荐机位。切换季节和镜头，按 G 显示构图线，点快门预览并保存。四季组照会在同一机位拍下春晨、夏午、秋夕和冬夜。在预览中选「滑动对照」，可选两张并拖动分界线。</dd>
       <dt>光影</dt><dd>点时钟旁的播放键，观看从夕照到亮灯的变化。拖动时间条微调，按 E 或点灯泡开关校园灯光。调整时间后恢复自动亮灯。</dd>
       <dt>泽湖</dt><dd>在「地标导览」选择泽湖，点「湖畔观景」从水面看夕照与亭灯。再点「空中俯瞰」返回。</dd>
+      <dt>玫瑰园</dt><dd>点击「地标导览」顶部的「玫瑰园」回到春季花期。点「花田近景」看花瓣，或选「步行探索」走入园中小路。</dd>
+      <dt>云山</dt><dd>点「云山花海」看夏季的薰衣草。切换到「花穗近景」看蝴蝶，或点「步行探索」沿草径走向钟楼。四季相机还可对比春季初花与夏季盛花。</dd>
       <dt>环顾</dt><dd>按住左键或单指拖动。滚轮或双指捏合缩放。</dd>
-      <dt>雨后</dt><dd>按 P 或点时钟旁的雨云，切换干燥与雨后路面。到体育馆前步行，可看见湿地上的窗灯倒影。</dd>
+      <dt>雨后</dt><dd>按 P 或点时钟旁的雨云，切换路面和墙面的干湿状态。到体育馆看窗灯倒影，或在四季相机选「红砖窗景」看窗台下的水迹。</dd>
       <dt>观景</dt><dd>按 H 或双击三维画面隐藏界面。再操作一次或按 Esc 恢复。</dd>
       <dt>平移</dt><dd>按住右键或双指拖动，也可以用 W A S D。</dd>
       <dt>跳转</dt><dd>点击场景标签或地图地标。方向键 ← → 切换地点，R 复位。</dd>
       <dt>步行</dt><dd>用 W A S D、方向键或左下摇杆移动，拖动画面转向。按 Shift 加速，Esc 退出。</dd>
+      <dt>坡道</dt><dd>在「地标导览」顶部选择一段坡路直接步行。右下角显示面朝方向的模拟坡度和相对起点的高差，转身可比较两个方向。按 R 回到起点。</dd>
       <dt>画质</dt><dd>默认自动调节。可在右上角选择节能模式，或在观察建筑时选择精细模式。</dd>
+      <dt>喷泉</dt><dd>在图书馆点「喷泉近景」走近水池。按 F 或点右侧水波图标开关喷泉。</dd>
       <dt>游览</dt><dd>自动游览会依次经过各地标，操作视角即可暂停。</dd>
     </dl>
-    <p class="note">校园平面依据 OpenStreetMap 公开数据绘制，东门体育馆参考施工方航拍与竣工照片，游泳馆参考公开方案图。地形、尺寸与部分楼群为近似建模，仅供虚拟游览。<br>地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a> · ODbL 1.0</p>
+    <p class="note">校园平面依据 OpenStreetMap 公开数据绘制，东门体育馆参考施工方航拍与竣工照片，游泳馆参考公开方案图，图书馆前广场参考校报照片和航拍画面。五处校门参考校方规划图和 Esri World Imagery 俯视影像，北门另参考校方照片。其余校门立面和门岗为近似模拟，场景不反映现实通行安排。地势根据 Copernicus 约 30 米分辨率的地表数据拟合，局部坡度、尺寸与部分楼群为近似建模，仅供虚拟游览。<br>地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a> · ODbL 1.0<br>地形数据 · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
   </section>
 </dialog>
 <div id="loading">正在绘制校园…</div>
@@ -120,15 +254,30 @@
 <script src="runtime/glazing.js"></script>
 <script src="runtime/compositor.js"></script>
 <script src="runtime/budget.js"></script>
+<script src="runtime/hall-ao.js"></script>
+<script src="runtime/terrain.js"></script>
+<script src="runtime/brick-maps.js"></script>
+<script src="runtime/granite-maps.js"></script>
 <script src="scene.js"></script>
+<script src="hall.js"></script>
+<script src="brick.js"></script>
 <script src="surfaces.js"></script>
+<script src="stone.js"></script>
+<script src="roof.js"></script>
 <script src="foliage.js"></script>
 <script src="architecture.js"></script>
 <script src="garden.js"></script>
 <script src="water.js"></script>
 <script src="district.js"></script>
+<script src="gates.js"></script>
 <script src="east.js"></script>
+<script src="library.js"></script>
+<script src="dining.js"></script>
 <script src="grounds.js"></script>
+<script src="rose-garden.js"></script>
+<script src="yunshan.js"></script>
+<script src="lake-life.js"></script>
+<script src="photo.js"></script>
 <script src="explore.js"></script>
 </body>
 </html>

@@ -32,7 +32,7 @@ namespace CampusRender {
   function maps(kind: Grain): Maps {
     const cached=cache.get(kind)
     if(cached) return cached
-    const size=256, total=size*size, height=new Float32Array(total)
+    const size=kind==='masonry'?512:256, total=size*size, height=new Float32Array(total)
     let seed=kind==='metal'?4120:kind==='aggregate'?3551:1036
     const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)-.5
     const gain=kind==='metal'?.15:kind==='aggregate'?.88:.55
@@ -44,7 +44,8 @@ namespace CampusRender {
       const roughness=kind==='metal'?.62+.33*grain:kind==='aggregate'?.87+.22*value:.89+.16*grain
       r.set([255,Math.round(roughness*255),255,255],i*4)
     }
-    const h=(x:number,y:number)=>height[(y&255)*size+(x&255)]
+    const mask=size-1
+    const h=(x:number,y:number)=>height[(y&mask)*size+(x&mask)]
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
       const dx=h(x-1,y)-h(x+1,y),dy=h(x,y-1)-h(x,y+1)
       const scale=127/Math.sqrt(1+dx*dx+dy*dy)
@@ -55,6 +56,7 @@ namespace CampusRender {
       const map=new THREE.DataTexture(data,size,size,THREE.RGBAFormat)
       map.wrapS=map.wrapT=THREE.RepeatWrapping
       map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter
+      if(kind==='masonry')map.anisotropy=4
       map.generateMipmaps=true;map.needsUpdate=true
       return map
     }

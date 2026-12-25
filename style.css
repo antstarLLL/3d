@@ -65,6 +65,29 @@ dialog::backdrop{background:#12293366;backdrop-filter:blur(6px)}
 .dialogTop{justify-content:space-between;margin-bottom:22px}
 h2{font:700 24px/1.45 var(--serif);letter-spacing:.07em;margin:0}
 #close{background:#e7efe9;width:35px;height:35px;border-radius:50%}
+#slopes{display:flex;gap:8px;margin-bottom:13px}
+#slopes button{flex:1;border-radius:14px;background:#155e56;color:#fff;padding:12px 0;letter-spacing:.05em}
+#slopes button:hover{background:#23766a}
+#slopes #findRoses{background:#923952}
+#slopes #findRoses:hover{background:#752b40}
+#slopes #findRoses svg{stroke:#ffe3e2;height:21px}
+#roseView{background:#923952;border-color:#f2c8d0;color:white}
+#slopes #findLavender,#fieldView{background:#614488;border-color:#ddd3ff;color:white}
+#slopes #findLavender:hover,#fieldView:hover{background:#4e336f}
+#slopes #findLavender svg{stroke:#eee5ff;height:21px}
+@media(max-width:850px){.commands :is(#roseView,#fieldView):not([hidden])~#tour{display:none}}
+#slopes svg{width:36px;fill:none;stroke:#eed39b;stroke-width:2.2;stroke-linecap:round}
+#grade{position:fixed;bottom:calc(5vh + 56px);right:var(--edge);padding:10px 17px;text-align:right;background:#092929cb;color:white;backdrop-filter:blur(10px);border-radius:17px;pointer-events:none;font-variant-numeric:tabular-nums}
+#grade b{font-size:15px;font-weight:500;color:#ffe1a6}
+#grade span{display:block;font-size:12px;margin-top:2px}
+@media(max-width:550px){
+  #slopes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  #slopes button{grid-column:span 2;gap:4px;padding:10px 0;font-size:13px}
+  #slopes :is(#findLavender,#findRoses){grid-column:span 3}
+  #slopes svg{width:clamp(17px,6vw,28px)}
+  #slopes button[data-hill]{white-space:nowrap;letter-spacing:0}
+  #grade{padding:8px 12px;bottom:calc(5vh + 50px)}
+}
 #list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 #list button{padding:15px 16px;gap:14px;background:#eef2e9;text-align:left;border-radius:16px;justify-content:flex-start;letter-spacing:.05em}
 #list button.selected,#list button:hover,.mapspot.selected,.mapspot:hover{background:var(--pine);color:white}
@@ -72,7 +95,7 @@ h2{font:700 24px/1.45 var(--serif);letter-spacing:.07em;margin:0}
 #list small,#list b{display:block}
 #list small{opacity:.72;font-size:12px;letter-spacing:.08em;margin-bottom:3px}
 #list b{font:700 17px var(--serif)}
-#list button:last-child{grid-column:1/-1}
+#list button:last-child:nth-child(odd){grid-column:1/-1}
 #modal.atlas{width:min(86vw,108vh);padding:22px}
 #bigmap{position:relative;overflow:hidden;border-radius:16px}
 #bigmap canvas{width:100%;display:block}
@@ -166,6 +189,12 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
 .mapspot{margin:0!important}
 #list{gap:8px}
 #list button{padding:11px 15px}
+@media(min-width:851px){
+  #modal:has(#list:not([hidden])){width:min(785px,94vw)}
+  #list{grid-template-columns:repeat(3,1fr)}
+  #list button{gap:10px;padding:10px}
+  #list small{letter-spacing:.02em}
+}
 @media(max-width:850px),(max-height:710px){
   .mapspot{padding:0;width:21px;height:21px;font:600 11px Arial,sans-serif}
   .mapspot span{display:none}
@@ -187,6 +216,7 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
 #gymView,#indoor{background:#106a64;border-color:#ade7da;color:white}
 @media(max-width:850px){#gymView:not([hidden])~#tour,#indoor:not([hidden])~#tour{display:none}}
 @media(max-width:520px){#info:has(#indoor:not([hidden])) #story{max-width:calc(100vw - 36px)}}
+@media(max-width:380px){.mapspot{width:18px;height:18px;font-size:10px}}
 .mapspot > *{pointer-events:none}
 #quality{height:46px;border-radius:26px;padding:0 17px;font-size:14px;font-weight:500}
 #quality .icon{width:18px}
@@ -219,8 +249,8 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
 #sunTime::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #273f4852}
 #sunTime::-moz-range-thumb{width:12px;height:12px;background:#fff;border:0;border-radius:50%;box-shadow:0 0 0 2px #273f4852}
 #sunTime:focus-visible{outline:2px solid #ffda90;outline-offset:1px}
-#lakeView{background:#106a64;border-color:#ade7da;color:white}
-@media(max-width:850px){#lakeView:not([hidden])~#tour{display:none}}
+#spray[aria-pressed=true],#fountainView,#lakeView{background:#106a64;border-color:#ade7da;color:white}
+@media(max-width:850px){#fountainView:not([hidden])~#tour,#lakeView:not([hidden])~#tour{display:none}}
 @media(max-width:720px),(max-height:540px){
   .timeLine{width:228px;left:auto;right:-86px;height:34px;gap:5px;top:calc(100% + 8px);padding:0 6px}
   #lamps span{display:none}
@@ -241,3 +271,142 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
 }
 .switch button{transition:transform .2s}
 body.scenery :is(header,#tools,#pins,#mini,#info,#walkUI,#vignette){display:none}
+
+/* The viewfinder and print use the same aspect ratio. Controls stay outside
+   the WebGL drawing buffer, even in a portrait window. */
+#photoEntry{position:absolute;right:305px;top:calc(100% + 9px);height:38px;padding:0 16px;border-radius:24px;white-space:nowrap;background:#154e49ed;color:#fff9e7;border-color:#ffffff63;font-size:14px;letter-spacing:.06em}
+#photoEntry .icon{width:18px;color:#ffe0a1}
+#photoEntry:hover{background:#0e6960}
+body.photographing{background:#0d191a;color:#f8f6eb}
+body.photographing :is(header,#tools,#pins,#mini,#info,#walkUI,#vignette){display:none}
+body.photographing #world,#finder{position:fixed;inset:auto;top:var(--photo-top);left:var(--photo-left);width:var(--photo-width);height:var(--photo-height)}
+#photoUI{position:fixed;inset:0;display:grid;grid-template-rows:calc(68px + env(safe-area-inset-top)) minmax(0,1fr) calc(126px + env(safe-area-inset-bottom));pointer-events:none}
+#photoUI button,#photoUI label{pointer-events:auto}
+.photoTop,.photoTools,.photoTime,#lenses,#seasons,#prints,.locationPick,#proof .proofActions{display:flex;align-items:center}
+.photoTop{padding:env(safe-area-inset-top) var(--edge) 0;gap:24px}
+.photoTop button{min-width:35px;min-height:38px;font-size:14px;border-radius:10px}
+.photoTop button:hover,#prints button:hover,#seasons button:hover{background:#ffffff12}
+#leavePhoto{color:#c8d6d1;white-space:nowrap}
+.locationPick{position:relative;gap:10px;font:600 20px/1.4 var(--serif);letter-spacing:.08em}
+.locationPick:before{content:"";height:20px;width:1px;background:#ffffff4d;margin-right:13px}
+.locationPick select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.locationPick:focus-within{outline:1px solid #fce3ac;outline-offset:4px}
+#photoPlace{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.locationPick .icon{width:15px;color:#ffdb98}
+.photoTools{gap:12px;margin-left:auto}
+.photoTools button{padding:0 9px;font-size:14px;white-space:nowrap}
+.photoTools .icon{width:19px;height:19px}
+.photoTools [aria-pressed=true]{background:#f6c6711c;color:#ffda96}
+#thirds{position:absolute;inset:0;background:linear-gradient(to right,transparent calc(100% - 1px),#ffffff60 0) 0 0/33.33333% 100%,linear-gradient(to top,transparent calc(100% - 1px),#ffffff60 0) 0 0/100% 33.33333%;box-shadow:inset 0 0 0 1px #ffffff66}
+#lenses{position:absolute;bottom:17px;left:50%;transform:translateX(-50%);border-radius:32px;padding:4px;gap:2px;background:#0b1a1dba;backdrop-filter:blur(12px)}
+#lenses button{width:46px;height:32px;font:500 14px/1 Arial,sans-serif;color:#f5f7ed;border-radius:24px}
+#lenses button[aria-pressed=true]{color:#ffe3a4;background:#ffffff26}
+.photoDock{display:grid;grid-template-columns:minmax(0,1fr) 74px minmax(0,1fr);gap:clamp(22px,5.3vw,90px);align-items:center;justify-self:center;width:min(100%,1050px);padding:0 20px env(safe-area-inset-bottom)}
+.photoLight{justify-self:end;width:min(100%,329px)}
+#seasons,#prints{gap:4px;justify-content:space-between}
+#seasons button,#prints button{font-size:14px;letter-spacing:.04em;min-height:34px;border-radius:18px;gap:6px;color:#c5cfca;white-space:nowrap}
+#seasons button{padding:0 9px}
+#seasons i{width:9px;height:9px;border-radius:100% 0 100% 0;transform:rotate(10deg);background:#f5b9b5}
+#seasons button:nth-child(2) i{background:#9ed781}
+#seasons button:nth-child(3) i{background:#f8b348}
+#seasons button:nth-child(4) i{background:#afd4e3}
+#seasons button[aria-pressed=true],#prints button[aria-pressed=true]{background:#f4eedf;color:#173c38}
+#seasons button[aria-pressed=true] i{box-shadow:inset 0 0 0 1px #09231f24}
+.photoTime{margin:9px 7px 0;gap:14px;height:24px;color:#fff0cb;font:14px Arial,sans-serif;font-variant-numeric:tabular-nums}
+#photoTime{margin:0;min-width:0;flex:1;appearance:none;cursor:ew-resize;touch-action:none;height:26px;background:linear-gradient(90deg,#ffcf95,#b0e1f0 36%,#ffebbb 66%,#ffbe70 80%,#a7b9e2 92%,#52698c) center/100% 4px no-repeat}
+#photoTime::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #142422}
+#photoTime::-moz-range-thumb{width:13px;height:13px;border:2px solid #142422;border-radius:50%;background:white}
+#shutter{justify-self:center;width:72px;height:72px;padding:5px;border:2px solid #f8f6eb;border-radius:50%}
+#shutter span{display:block;width:100%;height:100%;background:#f9f6ed;border-radius:50%;transition:transform .15s}
+#shutter:hover span{background:#ffe7b3}
+#shutter:active span,#shutter:disabled span{transform:scale(.78)}
+.photoOutput{justify-self:start;text-align:center}
+#prints button{padding:0 14px}
+#printHint{display:block;color:#9cafa9;margin:12px 0 0;font-size:12px;letter-spacing:.04em;white-space:nowrap}
+body.photographing .credit{font-size:9px;color:#b8cac5;bottom:5px}
+body.photographing #toast{bottom:23%}
+#proof{width:fit-content;max-width:94vw;max-height:95vh;overflow:hidden;background:#0f2122;color:#faf7ee;padding:12px;border-radius:16px}
+#proof::backdrop{background:#030c0de0;backdrop-filter:blur(10px)}
+#proofImage{display:block;max-width:min(88vw,1240px);max-height:calc(91vh - 94px);object-fit:contain}
+#proof .proofActions{justify-content:space-between;gap:15px;padding:14px 4px 2px}
+#proof button,#savePhoto{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:24px;font-size:14px;min-height:42px}
+#savePhoto{color:#153d38;background:#f3edda;padding:0 20px;text-decoration:none}
+#proof .icon{width:18px}
+
+@media(max-width:820px){
+  .photoTop{gap:15px}.photoTools{gap:5px}.photoTools button{padding:0 6px}
+  #motionToggle span,#drift span{display:none}
+  .photoDock{gap:18px;grid-template-columns:1fr 62px 1fr}
+  #seasons button,#prints button{padding:0 6px;font-size:13px;gap:5px}
+  #shutter{width:62px;height:62px}
+}
+@media(max-width:720px) and (min-height:541px){
+  #photoEntry{top:calc(100% + 8px);left:0;right:auto;height:34px;padding:0 10px;font-size:12px;gap:5px}
+}
+@media(max-width:370px) and (min-height:541px){
+  #photoEntry{width:36px}#photoEntry span{display:none}
+}
+@media(max-height:540px){
+  #photoEntry{position:static;width:37px;height:37px;padding:0}
+  #photoEntry span{display:none}
+  .timeLine{right:calc(100% + 54px)}
+  .brand{display:none}
+  header{justify-content:flex-end}
+}
+@media(max-height:540px) and (max-width:620px){
+  .timeLine{right:-86px;top:calc(100% + 6px)}
+}
+@media(max-width:670px) and (min-height:541px){
+  #photoUI{grid-template-rows:calc(58px + env(safe-area-inset-top)) 1fr calc(212px + env(safe-area-inset-bottom))}
+  .photoDock{grid-template-columns:1fr;gap:5px;justify-items:center;padding:9px 14px calc(18px + env(safe-area-inset-bottom))}
+  .photoLight,.photoOutput{justify-self:center}
+  .photoOutput{grid-row:2}
+  #seasons button,#prints button{padding:0 10px;font-size:13px;min-height:30px}
+  .photoTime{margin-top:3px}
+  #printHint{margin:4px 0 0;font-size:11px}
+}
+@media(max-width:670px),(max-height:540px){
+  #leavePhoto span,.locationPick:before{display:none}
+  .photoTop{padding-left:10px;padding-right:10px;gap:5px}
+  .locationPick{min-width:0;font-size:16px;gap:4px}
+  .photoTools{gap:1px}.photoTools button{padding:0 4px;gap:5px}
+  .photoTools .icon{width:17px}
+  #lenses{bottom:10px}#lenses button{height:28px;width:39px;font-size:12px}
+  #frameShape .icon{display:none}
+  #seasons,#prints{gap:1px}
+}
+@media(max-height:540px){
+  #photoUI{grid-template-rows:45px minmax(0,1fr) 78px}
+  .photoDock{gap:12px;padding:0 10px}
+  .photoTime{margin-top:2px}
+  #printHint{display:none}
+  #shutter{width:54px;height:54px}
+  body.photographing .credit{bottom:1px}
+  #seasons button,#prints button{font-size:12px;padding:0 4px}
+}
+@media(max-width:550px) and (max-height:540px){
+  #seasons i{display:none}
+  #photoUI{grid-template-rows:44px 1fr 92px}
+  .photoDock{grid-template-columns:1fr 60px;grid-template-rows:40px 34px;gap:0 8px}
+  .photoLight{display:contents}
+  #shutter{grid-row:1/3;grid-column:2}
+  #seasons{width:100%}
+  .photoOutput{justify-self:center}
+  .photoTime{position:absolute;background:#0d191ac7;bottom:92px;padding:4px 8px;width:65%}
+}
+
+#proofModes,.pairPick{display:flex;align-items:center;justify-content:center;gap:6px;padding-bottom:10px}
+#proofModes button{background:#ffffff0e;padding:0 18px;min-height:34px;border-radius:18px;color:#c8d4d2}
+#proofModes button[aria-pressed=true]{color:#163d37;background:#f9f2dc}
+#proofModes:not([hidden])~#proofImage{max-height:calc(90vh - 135px)}
+#comparison{max-width:88vw}
+.pairPick{gap:10px}
+.pairPick select{font:inherit;font-size:14px;background:#1b3435;color:#fef5df;border:none;border-radius:9px;min-height:34px;padding:0 9px;cursor:pointer}
+#proof #swap{color:#f9dca0;width:34px;min-height:34px}
+#splitArea{position:relative;overflow:hidden;width:fit-content;margin:auto}
+#splitImage{display:block;max-width:min(88vw,1240px);max-height:calc(90vh - 180px)}
+#splitRange{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:none}
+#divider{position:absolute;top:0;bottom:0;width:2px;background:#fffcf5;transform:translateX(-50%);box-shadow:0 0 5px #14242477}
+#divider span{display:grid;place-items:center;color:#173e3a;background:#fffbf0;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:40px;height:40px;box-shadow:0 3px 12px #10252550}
+#splitArea:focus-within #divider span{outline:3px solid #ffd697;outline-offset:2px}
+#seasons button,#prints button{transition:transform .15s}

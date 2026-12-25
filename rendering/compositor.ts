@@ -28,12 +28,31 @@ namespace CampusRender {
       }
       gl_FragColor=vec4(c,1.);
     }`
+  // Meter the centre of the view in log luminance. One pixel on the GPU
+  // keeps the result independent of camera history, including photo exports.
+  const metering = `
+    uniform sampler2D source;
+    uniform float night;
+    void main(){
+      float total=0.,weight=0.;
+      for(int j=0;j<12;j++)for(int i=0;i<16;i++){
+        vec2 id=vec2(float(i),float(j));
+        vec2 p=(id+.24+.52*fract(id.yx*vec2(.586,.732)))/vec2(16.,12.);
+        vec3 c=texture2D(source,p).rgb;
+        float l=clamp(dot(c,vec3(.2126,.7152,.0722)),.012,1.45);
+        float w=1.-1.57*dot(p-.5,p-.5);
+        total+=log2(l)*w;weight+=w;
+      }
+      float ev=mix(-2.13,-4.89,night)-total/weight;
+      gl_FragColor=vec4(exp2(clamp(.24*ev,-.25,.48)),0.,0.,1.);
+    }`
   const fragment = `
     varying vec2 vUv;
-    uniform sampler2D frameColor,frameDepth,softMap;
+    uniform sampler2D frameColor,softMap,meter;
+    uniform highp sampler2D frameDepth;
     uniform vec3 sunEye,scatter;
     uniform vec2 clipRange,pixel,viewScale;
-    uniform float shadeStrength,bloom,evening,night;
+    uniform float shadeStrength,bloom,night,focus;
     uniform int taps;
     float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
     float eyeDepth(vec2 p){
@@ -41,29 +60,35 @@ namespace CampusRender {
       return clipRange.x/(1.-z*(1.-clipRange.x/clipRange.y));
     }
     vec3 pos(vec2 p,float d){return vec3((p*2.-1.)*viewScale*d,-d);}
+    // A symmetric depth gradient averages adjacent stair treads and slats.
+    // At a depth discontinuity keep only the side on the same surface.
+    vec3 tangentAt(vec2 centerUV,vec3 center,vec2 stepUV){
+      vec2 a=centerUV-stepUV,b=centerUV+stepUV;
+      vec3 lo=center-pos(a,eyeDepth(a)),hi=pos(b,eyeDepth(b))-center;
+      float small=min(abs(lo.z),abs(hi.z));
+      if(max(abs(lo.z),abs(hi.z))>3.*small-.004*center.z)
+        return abs(lo.z)<abs(hi.z)?lo:hi;
+      return lo+hi;
+    }
     vec3 finishColor(vec3 c){
-      // Use a soft shoulder with a gradual shift to warm white in hot cores.
-      c=max(vec3(0.),c*(1.06+.045*evening));
+      // Grade in linear HDR. The shoulder compresses the cores of lit
+      // windows and lamp reflections while keeping dark foliage legible.
+      c=max(vec3(0.),c);
       float l=luminance(c);
-      float warm=smoothstep(.06,.49,l);
-      c*=mix(vec3(.935,.996,1.045),vec3(1.025,1.005,.976),warm);
-      c=mix(vec3(l),c,1.035-.19*evening-.085*night);
-      c*=mix(.83,1.025,smoothstep(.008,.27,l));
-      float peak=max(max(c.r,c.g),c.b);
-      float shoulder=.58;
-      if(peak>shoulder){
-        float y=1.-.1764/(peak-.16);
-        c*=y/peak;
-        c=mix(c,vec3(y),.8*smoothstep(1.2,5.8,peak));
-      }
-      c+=vec3(.0016,.0024,.0032)*(1.-smoothstep(.005,.11,l));
-      return clamp(c,0.,1.);
+      c*=mix(vec3(.86,1.,1.105),vec3(1.04,.995,.94),smoothstep(.027,.37,l));
+      c*=mix(1.12,1.44,night)*texture2D(meter,vec2(.5)).r;
+      vec3 x=pow(mix(vec3(luminance(c)),c,.92),vec3(1.09));
+      vec3 mapped=x*(2.25*x+.19)/(x*(2.22*x+1.01)+.194);
+      mapped=mix(mapped,vec3(luminance(mapped)),.16*smoothstep(.54,2.,l));
+      return min(vec3(1.),mapped+vec3(.0026,.0042,.0062));
     }
     void main(){
       vec3 src=texture2D(frameColor,vUv).rgb;
-      float depth=eyeDepth(vUv);
-      vec3 P=pos(vUv,depth);
-      vec3 N=normalize(cross(dFdx(P),dFdy(P)));
+      // Depth is nearest-filtered. Reconstruct each sample at its actual
+      // texel centre, including when the output downsamples the HDR buffer.
+      vec2 centerUV=(floor(vUv/pixel)+.5)*pixel;
+      float depth=eyeDepth(centerUV);
+      vec3 P=pos(centerUV,depth);
       // A subpixel tent reconstruction only on high-contrast edges.
       vec2 p=pixel*.62;
       vec3 u=texture2D(frameColor,vUv+vec2(p.x,0.)).rgb;
@@ -71,43 +96,96 @@ namespace CampusRender {
       vec3 a=texture2D(frameColor,vUv+vec2(0.,p.y)).rgb;
       vec3 b=texture2D(frameColor,vUv-vec2(0.,p.y)).rgb;
       vec3 average=(u+d+a+b)*.25;
-      float edge=abs(luminance(average-src));
+      float gain=inversesqrt(.061+luminance(average));
+      float edge=abs(luminance(average-src))*gain;
       // Along thin features, filter perpendicular to the stronger gradient.
       vec2 dir=vec2(luminance(a-b),luminance(d-u));
-      float strength=length(dir);
-      dir=dir/(strength+.001)*pixel*.78;
+      float strength=length(dir)*gain;
+      dir=dir*gain/(strength+.001)*pixel*.76;
       vec3 along=(texture2D(frameColor,vUv+dir).rgb+texture2D(frameColor,vUv-dir).rgb)*.5;
       src=mix(src,along,.55*smoothstep(.035,.18,strength));
       src=mix(src,average,.33*smoothstep(.026,.175,edge));
-      float occ=0.;
-      if(taps>0 && depth<520.){
+      // Only the flower close-up requests a shallow depth of field. Reject
+      // nearer samples to avoid a coloured fringe around stems and wings.
+      float blur=focus>0.?smoothstep(.08,.83,1.-focus/depth):0.;
+      if(blur>.01){
+        float radius=min(9.,.0068/pixel.y)*blur;
+        vec2 ray=vec2(.92388,.38268);
+        vec3 sum=src;
+        float total=1.;
+        for(int i=0;i<20;i++){
+          ray=mat2(-.73737,.67549,-.67549,-.73737)*ray;
+          vec2 at=vUv+pixel*radius*ray*sqrt((float(i)+.5)/20.);
+          float w=smoothstep(1.,1.6,eyeDepth(at)/focus);
+          sum+=texture2D(frameColor,at).rgb*w;
+          total+=w;
+        }
+        src=sum/total;
+      }
+      if(taps>0 && depth<520.&&blur<.99){
+        bool detailed=taps>12;
+        float occ=0.;
+        vec3 bounce=vec3(0.);
+        vec2 deltaUV=pixel*floor(1.5+2.*smoothstep(34.,155.,depth));
+        vec3 dx=tangentAt(centerUV,P,vec2(deltaUV.x,0.)),dy=tangentAt(centerUV,P,vec2(0.,deltaUV.y));
+        vec3 N=normalize(cross(dx,dy));
         float radius=clamp(depth*.024,.36,3.25);
         float px=clamp(radius/(2.*depth*viewScale.y*pixel.y),3.,27.);
         vec2 ray=vec2(.92388,.38268);
-        for(int i=0;i<12;i++){
+        if(detailed){
+          radius*=1.62;
+          px*=1.58;
+          // Fixed interleaved angles avoid visible rings and temporal noise.
+          float rot=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          ray=vec2(cos(rot),sin(rot));
+        }
+        for(int i=0;i<32;i++){
           if(i>=taps)break;
           float f=(float(i)+.5)/float(taps);
           ray=mat2(-.73737,.67549,-.67549,-.73737)*ray;
-          vec2 q=clamp(vUv+ray*pixel*(1.5+px*f*f),pixel,1.-pixel);
+          vec2 offset=floor(ray*(1.5+px*f*f)+.5);
+          vec2 q=clamp(centerUV+offset*pixel,.5*pixel,1.-.5*pixel);
           float sd=eyeDepth(q);
           vec3 delta=pos(q,sd)-P;
           float len=max(length(delta),.0001);
           float cosine=max(0.,dot(N,delta)/len-.105);
           float falloff=1.-smoothstep(.12*radius,1.41*radius,len);
-          occ+=cosine*falloff*smoothstep(.00021*depth,.0012*depth,len);
+          float weight=cosine*falloff*smoothstep(.0004*depth,.0023*depth,len);
+          if(detailed)weight*=1.+.39*(1.-smoothstep(.04,.37,len));
+          occ+=weight;
+          // Reuse the depth neighbourhood for a short-range colour bleed.
+          if(detailed)bounce+=min(texture2D(frameColor,q).rgb,vec3(1.8))*weight;
         }
-        occ=clamp(occ/float(taps)*shadeStrength,0.,.43)*(1.-smoothstep(250.,520.,depth));
+        float visibility=(1.-smoothstep(250.,520.,depth))*(1.-blur);
+        if(detailed)src+=bounce*(.91/float(taps))*sqrt(max(src,vec3(0.)))*visibility;
+        src*=1.-min(occ/float(taps)*shadeStrength,detailed?.62:.43)*visibility;
       }
-      src*=1.-occ;
       // Sun-facing airlight depends on optical distance. Keep the sky and
       // nearby occluders sharp when the sun passes behind columns and roofs.
       float phase=max(0.,dot(normalize(P),sunEye));
       float haze=(1.-exp(-depth*.0021))*(1.-smoothstep(500.,1610.,depth));
+      // Sample only open sky on the short screen segment toward the sun.
+      // Columns and tree canopies interrupt the shafts, even without bloom.
+      if(taps>12&&sunEye.z<-.55&&phase>.84&&depth<1100.&&night<.5){
+        vec2 disk=.5-.5*sunEye.xy/(sunEye.z*viewScale);
+        float onScreen=smoothstep(.0,.09,min(min(disk.x,disk.y),min(1.-disk.x,1.-disk.y)));
+        if(onScreen>0.){
+          float shafts=0.;
+          float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+          for(int i=0;i<12;i++){
+            float t=(float(i)+jitter)/12.;
+            vec2 q=mix(vUv,disk,.43*t);
+            shafts+=smoothstep(1350.,2600.,eyeDepth(q))*(1.-.67*t);
+          }
+          src+=scatter*shafts*onScreen*.017*smoothstep(.84,.995,phase)*smoothstep(1.,32.,depth);
+        }
+      }
       src+=scatter*(.15*pow(phase,7.)+.29*pow(phase,68.))*haze;
+      src+=vec3(.048,.068,.088)*haze;
       if(bloom>0.)src+=texture2D(softMap,vUv).rgb*bloom;
       vec3 color=finishColor(src);
       vec2 v=(vUv-.5)*1.67;
-      color*=1.-(.074+.036*night)*dot(v,v);
+      color*=1.-(.108+.036*night)*dot(v,v);
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`
@@ -117,26 +195,38 @@ namespace CampusRender {
     private readonly camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
     private readonly material:THREE.ShaderMaterial
     private target?:THREE.WebGLRenderTarget
+    private meter?:THREE.WebGLRenderTarget
+    private readonly meterScene=new THREE.Scene()
     private readonly glowScene=new THREE.Scene()
     private readonly glowParams={source:{value:null as THREE.Texture|null},stepUV:{value:new THREE.Vector2()},threshold:{value:0}}
     private readonly small:THREE.WebGLRenderTarget[]=[]
     private readonly size=new THREE.Vector2()
     private readonly canUseHDR:boolean
+    private readonly fineSamples:number
     private readonly uniforms={
       frameColor:{value:null as THREE.Texture|null},frameDepth:{value:null as THREE.DepthTexture|null},
+      meter:{value:null as THREE.Texture|null},
       clipRange:{value:new THREE.Vector2()},pixel:{value:new THREE.Vector2()},
       viewScale:{value:new THREE.Vector2()},taps:{value:0},shadeStrength:{value:0},
-      night:{value:0},evening:{value:0},bloom:{value:0},softMap:{value:null as THREE.Texture|null},
+      night:{value:0},bloom:{value:0},focus:{value:0},softMap:{value:null as THREE.Texture|null},
       sunEye:{value:new THREE.Vector3()},scatter:{value:new THREE.Color()}
     }
-    constructor(private renderer:THREE.WebGLRenderer){
+    constructor(private renderer:THREE.WebGLRenderer,private budget:Budget){
       this.canUseHDR=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float')
+      const gl=renderer.getContext() as WebGL2RenderingContext
+      const samples=this.canUseHDR?gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES):null
+      this.fineSamples=samples?.includes(4)?4:0
       this.material=new THREE.ShaderMaterial({
         uniforms:this.uniforms,vertexShader:vertex,fragmentShader:fragment,
         depthTest:false,depthWrite:false,toneMapped:false
       })
       const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.material)
       quad.frustumCulled=false;this.screen.add(quad)
+      const exposure=new THREE.Mesh(quad.geometry,new THREE.ShaderMaterial({
+        uniforms:{source:this.uniforms.frameColor,night:this.uniforms.night},
+        vertexShader:vertex,fragmentShader:metering,depthTest:false,depthWrite:false,toneMapped:false
+      }))
+      exposure.frustumCulled=false;this.meterScene.add(exposure)
       const glow=new THREE.Mesh(quad.geometry,new THREE.ShaderMaterial({
         uniforms:this.glowParams,vertexShader:vertex,fragmentShader:softLight,depthTest:false,depthWrite:false,toneMapped:false
       }))
@@ -144,6 +234,7 @@ namespace CampusRender {
     }
     release(){
       this.target?.dispose();this.target=undefined
+      this.meter?.dispose();this.meter=undefined;this.uniforms.meter.value=null
       this.small.forEach(target=>target.dispose());this.small.length=0
       this.glowParams.source.value=this.uniforms.softMap.value=null
       this.uniforms.frameColor.value=null;this.uniforms.frameDepth.value=null
@@ -164,7 +255,7 @@ namespace CampusRender {
       this.renderer.setRenderTarget(a);this.renderer.render(this.glowScene,this.camera)
       this.uniforms.softMap.value=a.texture
     }
-    render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,quality:Quality,moving:boolean,resolution:number,light:Daylight){
+    render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,quality:Quality,moving:boolean,resolution:number,light:Daylight,focus=0){
       const renderer=this.renderer
       if(quality==='eco'||!this.canUseHDR){
         this.release()
@@ -175,10 +266,12 @@ namespace CampusRender {
       if(quality==='fine'&&!moving)resolution=Math.max(1,Math.min(1.22,Math.sqrt(2450000/(this.size.x*this.size.y))))
       const w=Math.max(2,Math.round(this.size.x*resolution))
       const h=Math.max(2,Math.round(this.size.y*resolution))
+      const samples=quality==='fine'&&!moving?this.fineSamples:0
+      if(this.target&&this.target.samples!==samples)this.release()
       if(!this.target){
         const depth=new THREE.DepthTexture(w,h,THREE.UnsignedIntType)
         this.target=new THREE.WebGLRenderTarget(w,h,{
-          type:THREE.HalfFloatType,depthTexture:depth,depthBuffer:true,stencilBuffer:false,
+          type:THREE.HalfFloatType,samples,depthTexture:depth,depthBuffer:true,stencilBuffer:false,
           minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false
         })
       }
@@ -186,12 +279,14 @@ namespace CampusRender {
       if(target.width!==w||target.height!==h)target.setSize(w,h)
       const u=this.uniforms
       u.frameColor.value=target.texture;u.frameDepth.value=target.depthTexture
-      u.taps.value=moving?0:quality==='fine'?12:7
-      u.night.value=light.night;u.evening.value=light.gold
+      const detailed=quality==='fine'&&!this.budget.constrained
+      u.taps.value=moving?0:detailed?32:quality==='fine'?12:7
+      u.focus.value=this.budget.constrained?0:focus
+      u.night.value=light.night
       u.sunEye.value.copy(light.axis).transformDirection(camera.matrixWorldInverse)
       u.scatter.value.copy(light.disk).multiplyScalar(.18+.82*light.gold)
-      u.shadeStrength.value=quality==='fine'?2.05:1.72
-      u.bloom.value=moving?0:.043+.116*light.gold+.255*light.night
+      u.shadeStrength.value=detailed?2.92:quality==='fine'?2.05:1.72
+      u.bloom.value=moving?0:.038+.095*light.gold+.305*light.night
       u.pixel.value.set(1/w,1/h)
       u.clipRange.value.set(camera.near,camera.far)
       const slope=Math.tan(camera.fov*Math.PI/360)/camera.zoom
@@ -199,6 +294,9 @@ namespace CampusRender {
       renderer.setRenderTarget(target)
       try{
         renderer.render(scene,camera)
+        this.meter??=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false})
+        renderer.setRenderTarget(this.meter);renderer.render(this.meterScene,this.camera)
+        u.meter.value=this.meter.texture
         if(!moving)this.soften(target,light.night)
       }finally{renderer.setRenderTarget(null)}
       renderer.render(this.screen,this.camera)

@@ -1,6 +1,7 @@
 namespace CampusRender {
   export class Budget {
     readonly software:boolean
+    readonly adapter:string
     readonly constrained:boolean
     private samples=0
     private mean=0
@@ -11,6 +12,7 @@ namespace CampusRender {
       const gl=renderer.getContext()
       const debug=gl.getExtension('WEBGL_debug_renderer_info')
       const adapter=debug?String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)):''
+      this.adapter=adapter.match(/(?:NVIDIA (?:GeForce |RTX |Quadro |Tesla )|AMD Radeon |Intel\(R\) |Apple [MA])[^,()\/]+/)?.[0].trim()||adapter
       this.software=/swiftshader|llvmpipe|software|lavapipe/i.test(adapter)
       this.constrained=this.software||(navigator.hardwareConcurrency||4)<=4
       this.set('auto')
@@ -24,8 +26,11 @@ namespace CampusRender {
     get frameLimit(){return this.quality==='eco'?18:this.software?20:30}
     get motionScale(){return this.scale}
     pixelRatio(width:number,height:number,dpr:number){
-      const pixels=this.quality==='eco'?836000:this.quality==='fine'?2520000:this.constrained?1070000:1580000
-      return Math.min(dpr,1.65,Math.sqrt(pixels/(width*height)),2560/Math.max(width,height))
+      const fine=this.quality==='fine'&&!this.constrained
+      // Keep a 1080p desktop viewport at native resolution when stationary.
+      // Motion still adapts independently to the measured frame time.
+      const pixels=fine?4200000:this.quality==='eco'?836000:this.quality==='fine'?2520000:this.constrained?1070000:1920*1080
+      return Math.min(dpr,fine?2:1.65,Math.sqrt(pixels/(width*height)),(fine?3840:2560)/Math.max(width,height))
     }
     /** Only sample during continuous motions. No synthetic benchmark or idle timer. */
     frame(now:number){
@@ -82,7 +87,8 @@ namespace CampusRender {
 
     // All cells share one position/normal buffer. Coarser levels preserve every
     // boundary vertex to avoid visible cracks between adjacent terrain patches.
-    ground(scene:THREE.Scene,grid:THREE.BufferGeometry,material:THREE.Material,n:number,step:number){
+    ground(scene:THREE.Scene,grid:THREE.BufferGeometry,material:THREE.Material,n:number,step:number,
+           keepDetail:(x:number,z:number,half:number)=>boolean){
       const patch=48,row=n+1,half=patch*step/2
       const patterns=[1,3,6].map(stride=>{
         const list:number[]=[]
@@ -106,12 +112,15 @@ namespace CampusRender {
         const x=step*(i-n/2)+half,z=step*(j-n/2)+half
         const g=new THREE.BufferGeometry()
         for(const key of ['position','normal','color'])g.setAttribute(key,grid.getAttribute(key))
-        const index=patterns.map(p=>new THREE.BufferAttribute(Uint32Array.from(p,v=>v+j*row+i),1))
+        // Coarsening an embankment can bridge the cut and hide the road.
+        const fixed=keepDetail(x,z,half)
+        const index=(fixed?patterns.slice(0,1):patterns).map(p=>new THREE.BufferAttribute(Uint32Array.from(p,v=>v+j*row+i),1))
         g.setIndex(index[0])
         g.boundingSphere=new THREE.Sphere(new THREE.Vector3(x,0,z),Math.hypot(half,half,55))
         const mesh=new THREE.Mesh(g,material)
         mesh.receiveShadow=true
-        scene.add(mesh);this.terrain.push({mesh,index,x,z,half})
+        scene.add(mesh)
+        if(!fixed)this.terrain.push({mesh,index,x,z,half})
       }
     }
     update(camera:THREE.PerspectiveCamera,moving:boolean,quality:Quality){

@@ -4,15 +4,13 @@ const sides=[-1,1]
 function roof(x,y,z,w,d,rise,color=roofRed){
   const e=.56
   box(plaster,x,y-.13,z,w+e*2,.48,d+e*2)
-  box(0x823e2f,x,y+.15,z,w+e*2,.25,d+e*2)
+  box(color===roofRed?0x823e2f:0x333d48,x,y+.15,z,w+e*2,.25,d+e*2)
+  tiledRoof(x,y,z,w/2+e,d/2+e,rise,color)
   for(let i=0;i<4;i++)frame(x,z,i*PI/2,()=>{
     const a=(i%2?d:w)/2+e,b=(i%2?w:d)/2+e,k=min(a,b)*.82
-    const p=[-a,y+.27,b],q=[a,y+.27,b],u=[a-k,y+rise,b-k],v=[-a+k,y+rise,b-k]
-    quad(color,p,q,u,v)
-    beam(0xe18457,p,v,.25);beam(0xe18457,u,v,.26)
-    if(w>22&&abs(ox)<430&&abs(oz)<435){
-      for(let j=-a+k+.6;j<a-k;j+=1.65)beam(0xab4a34,[j,y+.28,b],[j,y+rise,b-k],.052)
-    }
+    const p=[-a,y+.31,b],u=[a-k,y+rise+.04,b-k],v=[-a+k,y+rise+.04,b-k]
+    ridgeTiles(p,v,color)
+    ridgeTiles(u,v,color)
   })
   const m=min(w+1.12,d+1.12)*.82
   box(color,x,y+rise-.07,z,w+1.12-m,.15,d+1.12-m)
@@ -55,20 +53,60 @@ function portico(x,y,z,w,h,n,pediment=true){
 }
 function windowPane(x,y,z,w,h,detail=0){
   if(detail)box(detail===2?ivory:sandstone,x,y,z,w+.47,h+.54,.24)
+  registerPane(x,y,z+.135,w,h)
   part('plane',pick([0xdbe4ea,0xb0c6d0,0xffffff,0xadb7ba]),x,y,z+.135,w,h,1,0,rand()<.37?litPane:pane)
   if(detail)part('casement',0x626661,x,y,z+.17,w,h,.158,0,casing)
   if(detail===2){
-    box(coping,x,y-h/2-.24,z+.1,w+.8,.25,.58)
-    box(plaster,x,y+h/2+.29,z+.09,w+.72,.27,.45)
+    cutBlock(coping,x,y-h/2-.24,z+.1,w+.8,.25,.58)
+    cutBlock(plaster,x,y+h/2+.29,z+.09,w+.72,.27,.45)
+    // Recess the glazing between stone returns. The cap overhangs the
+    // lower course, leaving a narrow shadow line at the drip edge.
+    for(const s of sides){
+      cutBlock(ivory,x+s*(w/2+.133),y+.02,z+.102,.205,h+.274,.23)
+      box(0x48423d,x+s*(w/2+.014),y,z+.147,.034,h+.05,.061,0,casing)
+    }
+    box(0x706354,x,y-h/2-.108,z+.295,w+.74,.024,.17)
+    cutBlock(plaster,x,y-h/2-.068,z+.205,w+.87,.068,.47)
+    cutBlock(ivory,x,y+h/2+.462,z+.13,w+.86,.073,.51)
   }
+}
+// The downpipes step around the two projecting string courses and meet
+// a wider cast shoe at the base. All offsets are local to the end wall.
+function wingDrain(x,wall){
+  const pipe=(color,y,z,r,h,tilt=0)=>part('post',color,x,y,wall+z,r,h,r,0,casing,tilt)
+  const path=[[.26,.47],[4.46,.47],[4.66,.63],[5.56,.63],[6.02,.17],
+    [22.39,.17],[22.85,.63],[23.75,.63],[24.21,.17],[28.36,.17],[28.82,.63],[29.89,.63]]
+  for(let i=1;i<path.length;i++){
+    const [y,z]=path[i-1],[u,v]=path[i]
+    pipe(0x847663,(y+u)/2,(z+v)/2,.086,hypot(u-y,v-z)+.052,Math.atan2(v-z,u-y))
+    pipe(0x655d52,y,z,.099,.105)
+  }
+  for(const y of [1.27,3.88,6.45,9.42,12.39,15.36,18.33,21.3,24.61,27.58]){
+    const z=y<5?.47:.17
+    box(0x514e48,x,y,wall+z-.105,.255,.084,.135,0,casing)
+    pipe(0x514e48,y,z,.1,.061)
+  }
+  pipe(0x504b43,.39,.47,.128,.79)
+  pipe(0x645c52,.78,.47,.148,.084)
+  box(0x716656,x,29.89,wall+.62,.43,.39,.37,0,casing)
+  box(0x504d48,x,30.08,wall+.62,.5,.067,.43,0,casing)
 }
 function stairs(x,front,w,start,end,h,count=14,rail=false){
   const step=(end-start)/count,dh=h/count
-  for(let i=0;i<count;i++)box(i%7===0?0xd5c9ba:0xe3d8c8,x,front-(i+.65)*dh,start+(i+.5)*step,w,dh*.8+.16,step+.015)
+  for(let i=0;i<count;i++){
+    const y=front-(i+.65)*dh,z=start+(i+.5)*step
+    cutBlock(i%7===0?0xc7bbae:0xdcd1c1,x,y,z,w,dh*.8+.16,step+.015)
+  }
   if(rail)for(const s of sides){
     const u=x+s*(w/2+.18)
     beam(plaster,[u,front+.4,start],[u,front-h+.4,end],.85,1.1)
     for(const z of [start,end])box(ivory,u,front-(z===end?h:0)+.52,z,1.17,1.3,1.17)
+    const railX=u-s*.51,posts=Math.ceil((end-start)/2.4)
+    for(let j=0;j<=posts;j++){
+      const f=j/posts
+      post(iron,railX,front+.55-h*f,mix(start,end,f),.05,1.08)
+    }
+    beam(iron,[railX,front+1.1,start],[railX,front+1.1-h,end],.087,.085)
   }
 }
 function mingyuan(){
@@ -100,9 +138,14 @@ function mingyuan(){
     box(coping,x,2.53,0,26.6,5.06,30)
     for(let i=0;i<4;i++)frame(x,0,i*PI/2,()=>{
       const half=i%2?13:14.5
-      for(let j=-2;j<=2;j++)for(let k=0;k<5;k++)windowPane(j*4.5,2.6+k*5.93,half+.12,1.98,3.36,2)
+      for(let j=-2;j<=2;j++)for(let k=0;k<5;k++){
+        // The stone plinth is wider than the upper brickwork on both axes.
+        const face=half+(k?.12:i%2?.30:.50)
+        windowPane(j*4.5,2.6+k*5.93,face,1.98,3.36,2)
+      }
+      if(i===(s>0?1:3))for(const v of sides)wingDrain(v*11.62,half)
       for(const y of [5.1,23.3,29.28])box(plaster,0,y,half,i%2?30:27,.71,1)
-      for(const v of sides)for(let k=0;k<17;k++)box(k%2?plaster:coping,v*(i%2?13.9:12.37),5.8+k*1.42,half,1.37,1.35,.65)
+      for(const v of sides)for(let k=0;k<17;k++)cutBlock(k%2?plaster:coping,v*(i%2?13.9:12.37),5.8+k*1.42,half,1.37,1.35,.65)
     })
     roof(x,30.52,0,27.2,30,4.45)
     box(coping,x,2.62,16,22.9,5.24,4)
@@ -148,13 +191,16 @@ function mingyuan(){
       const x=s*(2*i+1),z=49+5*smooth(0,32,abs(x))
       box(coping,x,-9.42,z-4.1,2.06,3.34,9.6)
       box(0x578737,x,-7.3,z-3.8,2.1,1.2,9.3)
-      for(let j=0;j<4;j++)part('ball',pick([0x879e35,0xbdd350,0x609443]),x+range(-1,1),-6.59,z-j*2.1,1.4,.71,1.34)
+      for(let j=0;j<4;j++){
+        const tint=rgb(pick([0x8e9d3a,0xb1b855,0x698538]))
+        campusPlants.shrub(x+range(-1,1),-6.65,z-j*2.1,1.44,tint)
+      }
     }
   }
   box(paving,0,-11.48,76.1,89,1,64,0,stoneFinish)
   box(paving,0,-11.44,98.8,171,.98,19,0,stoneFinish)
-  for(const [r,h,c] of [[22,-10.62,granite],[21.6,-10.28,ivory],[20.65,-10.23,0x429f9d]])disc(c,0,h,78,r,.36,r*.425)
-  for(let j=-4;j<=4;j++)post(0xdef5ef,j*3,-9.8,78,.18,.73)
+  for(const [r,h,c] of [[22,-10.62,granite],[21.6,-10.28,ivory]])disc(c,0,h,78,r,.36,r*.425)
+  courtyardFountain()
   stairs(0,-11,65,108,158,9,61,true)
   box(paving,0,-20.28,165,85,.78,14.5,0,stoneFinish)
   stairs(0,-20,62,172,222,9,62,true)
@@ -218,10 +264,7 @@ function clockTower(){
     part('ball',0xf7ce69,0,y+75.91,0,.69,.69,.69)
   })
 }
-function northGate(){
-  box(paving,0,-29.43,287,120,1,132,0,stoneFinish)
-  mark(0,339,19,2.46)
-  for(const side of sides){mark(16*side,323,6,6.3);mark(52*side,347,6,6.3)}
+function northAcademicBlocks(){
   for(const s of sides){
     school(s*49,245,27,62,14.9,0,1,-29)
     school(s*106,262,48,32,14.9,0,1,-29)
@@ -231,117 +274,44 @@ function northGate(){
       arch(x,-24.1,269,2.72,.53,1.04)
       box(brick,x,-21,268,6.5,1.75,4,0,masonry)
     }
-    const gate=(x,z,h)=>{
-      box(brick,x,-29+h/2,z,6,h,6.3,0,masonry)
-      box(coping,x,-29+2.32,z,6.68,4.64,6.95)
-      for(let i=0;i<4;i++)frame(x,z,i*PI/2,()=>{
-        windowPane(0,-26.65,3.54,1.86,3.07,2)
-        windowPane(0,-26+h*.48,3.15,1.02,h-7.8,1)
-      })
-      for(const v of [h,h-2])box(plaster,x,v-29,z,6.94,.98,7)
-      roof(x,h-28.4,z,6.98,7,1.6)
-    }
-    gate(s*16,323,15.8);gate(s*52,347,11.3)
-    for(let i=0;i<8;i++){
-      const a=i*PI/16,b=(i+1)*PI/16
-      const x=s*(19+33*sin(a)),z=323+24*(1-cos(a)),u=s*(19+33*sin(b)),v=323+24*(1-cos(b))
-      const w=hypot(x-u,z-v)
-      frame((x+u)/2,(z+v)/2,Math.atan2(z-v,u-x),()=>{
-        box(brick,0,-21.25,0,w+.45,2.05,2.32,0,masonry)
-        box(plaster,0,-20.06,0,w+.55,.5,2.69)
-        post(plaster,-w/2,-26.44,0,.59,5)
-        arch(0,-24.86,0,w/2-.51,.58,1.62)
-      })
-    }
-    for(let i=0;i<14;i++)post(iron,s*(3+i*.91),-27.84,323,.08,2.25)
-    box(iron,s*9,-27.24,323,12.9,.12,.12)
   }
-  box(0x994d3d,0,-27.72,339,19,2.52,2.46)
-  sign('云南大学',0,-27.57,340.26,12.4,2.41,'#ffdf85')
 }
-function library(){
-  frame(194,-472,2.649,()=>{
-    box(paving,0,-1.1,26,192,2.36,210,0,stoneFinish)
-    school(0,0,83,76,36,0,2,0)
-    disc(plaster,0,38,0,15.29,5.8)
-    disc(glassBlue,0,38.6,0,15.4,3.6)
-    disc(ivory,0,40.46,0,15.9,.63)
-    const dome=new T.Mesh(new T.SphereGeometry(15,40,16,0,TAU,0,PI/2),new T.MeshStandardMaterial({color:0x4e6c78,metalness:.6,roughness:.26,envMapIntensity:.64}))
-    dome.position.set(194,40.8,-472);dome.scale.y=.87;scene.add(dome)
-    for(let i=0;i<24;i++)frame(0,0,TAU*i/24,()=>{
-      for(let j=0;j<7;j++){
-        const a=j*PI/14,b=(j+1)*PI/14
-        beam(0xacc1bf,[0,40.87+13.18*sin(a),15.08*cos(a)],[0,40.87+13.18*sin(b),15.08*cos(b)],.18)
-      }
-      post(plaster,0,38.4,15.45,.25,4.05)
-    })
-    for(let i=0;i<4;i++)frame(0,0,i*PI/2,()=>{
-      const w=i%2?76:83,d=i%2?41.5:38
-      box(glassBlue,0,29,d+.33,w,11.4,.86)
-      for(let j=-9;j<=9;j++)box(plaster,w/19*j,29,d+.74,1.06,11.8,1.1)
-      for(const y of [23.55,34.8,36])box(plaster,0,y,d+.8,w+2,.68,1.2)
-    })
-    for(const s of sides){
-      school(s*64,0,22,72,17,0,2,0)
-      for(const z of [-48,48])school(s*59,z,33,34,24,0,1,0)
-      for(const z of [-54,54])school(s*28,z,33,22,19,0,1,0)
-      school(s*79,56,13,15,33,0,2,0)
-      for(let i=0;i<4;i++)frame(s*79,56,i*PI/2,()=>{
-        const d=i%2?6.6:7.6
-        windowPane(0,28,d,4.6,6.9,1)
-        arch(0,29,d+.4,2.46,.65,.68)
-      })
-      for(let j=0;j<6;j++){
-        box(0x568243,s*53,.42,74+10*j,11,.64,8.8)
-        tree(s*53,74+10*j,8.42,'elm',.71)
-      }
-    }
-    for(const z of [-57,57]){
-      box(glassBlue,0,10,z,28,19,15)
-      box(plaster,0,20,z,29.5,1.02,16)
-      for(let j=-7;j<=7;j++)box(coping,j*1.94,10,z, .24,20,15.5)
-      for(let j=0;j<5;j++)box(coping,0,3+j*3.8,z,28,.26,15.7)
-    }
-    box(plaster,0,17,65.44,27.9,3.42,1.31)
-    sign('云南大学图书馆',0,17.05,66.17,20.54,3.18)
-    stairs(0,3.7,36,64,75,3.7,19,true)
-    for(let i=0;i<3;i++)disc(i===1?plaster:0x54a6ab,0,.63+i*.26,101,15-i,.42)
-    for(const s of sides)for(let j=0;j<4;j++)lamp(s*32,.25,76+15*j)
-  })
-}
+
+const hallBase=ground(310,-186)
 function hall(){
+  const y=hallBase
   frame(310,-186,PI/2,()=>{
-    school(0,0,157,27,20,0,1,.08)
-    school(0,3,58,61,24,0,1,.08)
-    box(paving,0,-.12,110,151,.68,162,0,stoneFinish)
-    box(glassBlue,0,11,34,34,18,2)
-    portico(0,2.9,38.6,34,17.3,6)
-    stairs(0,2.9,52,39.6,50,2.72,14)
-    sign('学生会堂',0,20.72,40.18,13,2.43,'#644a30')
+    school(0,0,157,27,20,0,1,y+.08)
+    school(0,3,58,61,24,0,1,y+.08)
+    box(paving,0,y-.12,110,151,.68,162,0,stoneFinish)
+    box(glassBlue,0,y+11,34,34,18,2)
+    portico(0,y+2.9,38.6,34,17.3,6)
+    stairs(0,y+2.9,52,39.6,50,2.72,14)
+    sign('学生会堂',0,y+20.72,40.18,13,2.43,'#644a30')
     for(const s of sides){
       for(let j=0;j<2;j++){
-        school(s*87,67+j*77,23,67,21,0,1,0)
-        school(s*115,48+j*114,34,23,21,0,1,0)
+        school(s*87,67+j*77,23,67,21,0,1,y)
+        school(s*115,48+j*114,34,23,21,0,1,y)
       }
       for(let i=0;i<7;i++){
         const z=55+i*17
-        box(0x799d42,s*56,.4,z,13,.66,13)
-        tree(s*56,z,10,'elm',.6)
-        lamp(s*44,0,z)
-        pot(s*35,.17,z)
+        box(0x799d42,s*56,y+.4,z,13,.66,13)
+        tree(s*56,z,10,'elm',y+.6)
+        lamp(s*44,y,z)
+        pot(s*35,y+.17,z)
       }
-      box(0xb79c7e,s*28,.23,110,.74,.09,150)
+      box(0xb79c7e,s*28,y+.23,110,.74,.09,150)
     }
-    disc(brick,0,2.23,160,26,4.52,15)
-    disc(plaster,0,4.46,160,26.8,.58,15.54)
+    disc(brick,0,y+2.23,160,26,4.52,15)
+    disc(plaster,0,y+4.46,160,26.8,.58,15.54)
     for(let i=-5;i<=5;i++){
       const a=i*PI/12
       frame(26*sin(a),160+15*cos(a),a,()=>{
-        windowPane(0,2.06,.1,2.14,3.4,1);arch(0,2.8,.26,1.24,.23,.36)
+        windowPane(0,y+2.06,.1,2.14,3.4,1);arch(0,y+2.8,.26,1.24,.23,.36)
       })
     }
-    post(iron,0,17.6,160,.22,26)
-    box(0xe02c23,-4,28,160,8,5,.19)
+    post(iron,0,y+17.6,160,.22,26)
+    box(0xe02c23,-4,y+28,160,8,5,.19)
     const star=(x,y,r,a)=>{
       for(let k=0;k<5;k++){
         const p=(j,t)=>[x+t*sin(a+j*PI/5),y+t*cos(a+j*PI/5),160.112]
@@ -349,57 +319,88 @@ function hall(){
         triangle(0xffdb5a,p(k*2-1,r*.382),p(k*2+1,r*.382),p(0,0))
       }
     }
-    star(-1.34,29.25,.73,0)
-    for(const [x,y] of [[2.65,.51],[3.21,1.04],[3.21,1.78],[2.65,2.31]])star(-x,30.5-y,.245,Math.atan2(x-1.34,y-1.25))
+    star(-1.34,y+29.25,.73,0)
+    for(const [x,y] of [[2.65,.51],[3.21,1.04],[3.21,1.78],[2.65,2.31]])star(-x,hallBase+30.5-y,.245,Math.atan2(x-1.34,y-1.25))
   })
 }
+// Track centres are offset from the centres of their land parcels. The
+// eastern terraces curve around the bends, the western stand is straight.
+const tracks=[[-898,-184.6],[311.5,-918.4]],trackAngle=-.317
 function stadium(x,z){
-  const y=ground(x,z)+.16
-  frame(x,z,-.317,()=>{
-    mark(0,0,134,223)
-    box(0x6b9259,0,y-7.5,0,123,15,98)
-    for(const side of sides)disc(0x6b9259,0,y-7.55,side*49,61.5,15)
+  const east=x<0,y=ground(x,z)+.16
+  frame(x,z,trackAngle,()=>{
+    mark(0,0,158,211)
+    footprints[footprints.length-1].track=true
     function oval(r,c,h){
-      box(c,0,y+h,0,2*r,.032,98)
-      for(const s of sides)disc(c,0,y+h,s*49,r,.032)
+      box(c,0,y+h,0,2*r,.035,84.4)
+      for(const s of sides)disc(c,0,y+h,s*42.2,r,.035)
     }
-    oval(55,0xc86346,.09)
-    for(let j=0;j<7;j++){oval(54-j*1.52,ivory,.15+.03*j);oval(53.81-j*1.52,0xc86346,.17+.03*j)}
-    oval(43.8,0x4e9656,.4)
-    for(let j=0;j<10;j++)box(j%2?0x5ca456:0x73b25b,0,y+.43,(j-4.5)*11,70,.032,11)
+    box(0x628047,0,y-3,0,105,6,85)
+    for(const s of sides)disc(0x628047,0,y-3,s*42.2,52.5,6)
+    const clay=east?0xd07a57:0xb95c4c
+    oval(49.2,clay,.057)
+    for(let j=0;j<=8;j++){
+      const radius=46.3-j*1.22
+      oval(radius,ivory,.097+j*.03)
+      oval(radius-.095,clay,.112+j*.03)
+    }
+    // The field has straight touchlines and distinct goal and penalty areas.
+    for(let j=0;j<14;j++)box(j%2?0x498548:0x5b974c,0,y+.403,(j-6.5)*7.5,68,.062,7.5)
     for(const s of sides){
-      box(ivory,s*35,y+.49,0,.33,.05,110)
-      box(ivory,0,y+.49,s*55,70,.05,.32)
-      box(ivory,0,y+.49,s*39,40,.05,.32)
-      for(const t of sides){
-        box(ivory,t*20,y+.49,s*47,.32,.05,16)
-        post(ivory,t*4,y+1.74,s*55,.16,2.59)
+      box(ivory,s*34,y+.47,0,.18,.047,105)
+      box(ivory,0,y+.47,s*52.5,68,.047,.18)
+      for(const [w,d] of [[40.32,16.5],[18.32,5.5]]){
+        box(ivory,0,y+.47,s*(52.5-d),w,.047,.16)
+        for(const t of sides)box(ivory,t*w/2,y+.47,s*(52.5-d/2),.16,.047,d)
       }
-      box(ivory,0,y+3.02,s*55,8.4,.24,.24)
-      for(let j=-1;j<=1;j++){
-        if(s<0&&j===0)continue
-        const along=j*(s<0?86:74)
-        post(iron,s*68,y+10,along,.24,20)
-        box(iron,s*68,y+20,along,.28,2.75,5.2)
-        for(let r=0;r<3;r++)for(let col=-2;col<=2;col++){
-          box(0x859290,s*67.74,y+19.14+r*.88,along+col*.99,.32,.77,.91)
-          box(0xe8efee,s*67.49,y+19.14+r*.88,along+col*.99,.22,.61,.74)
+      disc(ivory,0,y+.48,s*41.5,.21,.058)
+      for(const t of sides)post(ivory,t*3.66,y+1.69,s*52.5,.092,2.45)
+      box(ivory,0,y+2.94,s*52.5,7.5,.18,.18)
+    }
+    disc(ivory,0,y+.48,0,9.3,.03);disc(0x539149,0,y+.51,0,9.14,.03)
+    box(ivory,0,y+.54,0,68,.05,.18)
+    if(east){
+      for(let j=0;j<13;j++){
+        const r=55+j*1.47,h=.52+j*.45
+        box(0xb9aea3,r,y+h/2,0,1.54,h,85)
+        for(const s of sides)for(let k=0;k<14;k++){
+          const a=(k+.5)*PI/28
+          box(k%3?0xb9aea3:0xd1c6b7,r*cos(a),y+h/2,s*(42.2+r*.833*sin(a)),1.64,h,r*.116,
+            -s*Math.atan2(sin(a),.833*cos(a)))
         }
       }
+      for(let j=-5;j<=5;j++)beam(0xe0ddcb,[54.4,y+.68,j*8.3],[73.34,y+6.41,j*8.3],.81,.15)
+    }else{
+      for(let j=0;j<8;j++)box(j%2?0xbaaca1:0xe0d7c6,54+j*.85,y+.38+j*.21,0,.92,.68+j*.42,107)
+      box(0xe7ded4,59,y+6.13,0,7.76,.43,110)
+      for(let j=-5;j<=5;j++)post(iron,61,y+3,j*10,.13,6)
+      westCourts(y-.16)
     }
-    disc(ivory,0,y+.48,0,10,.03);disc(0x62a150,0,y+.52,0,9.6,.03)
-    box(ivory,0,y+.54,0,70,.05,.29)
-    for(let j=0;j<13;j++)box(j%2?0x4c91b9:ivory,57+j,y+j*.31,0,1,.75+j*.62,109)
-    box(0xb1c2c0,65,y+12,0,21,.69,111)
-    for(let j=-54;j<55;j+=2)box(0x94a4a5,65,y+12.38,j,21,.17,.18)
-    for(let j=-48;j<=48;j+=12)beam(0xe4e5d8,[71,y+8,j],[56,y+11.86,j],.24)
-    for(let j=-4;j<=4;j++)post(plaster,71,y+6,j*13,.47,12)
   })
 }
+function westCourts(base){
+  // Rows aligned with the west track. The outer banks have smaller courts.
+  for(let i=0;i<5;i++){
+    for(const z of [-69,-101.5])court(89+i*18.55,z,18.43,32.37,1,0,base)
+    court(194+i*18.6,40,18.4,35.44,0,0,base)
+    court(194+i*18.6,-3.4,18.47,34.74,1,0,base)
+  }
+  for(const z of [39.5,6,-27])court(163,z,18.32,33.28,1,0,base)
+  court(145,-27,17.58,33.28,1,0,base)
+  for(let j=0;j<3;j++)for(let k=0;k<(j===0?6:j===1?5:2);k++)
+    court(193+k*15.1,-35.2-24.21*j,15,23.99,2,0,base)
+  for(let k=0;k<12;k++){
+    tree(81+k*8.1,-49,7.28,'elm',base)
+    tree(81+k*8.1,-121,7.6,'elm',base)
+  }
+  for(let j=0;j<9;j++)tree(177,-97+j*18,7.12,'elm',base)
+  for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)tree(112+j*7,1+8*k,7.76,'elm',base)
+  box(0xc2b7a9,114,base-.14,1,66,.78,76,0,stoneFinish)
+}
 function districts(){
-  frame(0,125,0,northGate)
+  frame(0,125,0,northAcademicBlocks)
   mingyuan();clockTower();library();hall()
-  stadium(-887,-181);stadium(320,-909)
+  for(const t of tracks)stadium(...t)
   school(-167,-208,37,29,20,0,1)
   const d=new T.Mesh(new T.SphereGeometry(10,24,12,0,TAU,0,PI/2),matte)
   d.position.set(-167,ground(-167,-208)+23,-208);scene.add(d)
@@ -415,10 +416,10 @@ function districts(){
   for(let i=0;i<140;i++){
     const a=range(0,TAU),r=range(1390,1530),x=r*sin(a),z=r*cos(a)
     if(z<-650||abs(x)>1410)continue
-    const h=range(28,95)
+    const h=range(28,95),base=ground(x,z)-3
     const w=range(23,37),d=range(20,35)
-    box(0xc9c7be,x,h*.5-17,z,w,h,d,0,skyline)
-    box(0xa29d91,x,h-17,z,w+.6,1.1,d+.6)
-    box(0xb6b7b2,x,h-15,z,w*.42,4,d*.51)
+    box(0xc9c7be,x,base+h*.5,z,w,h,d,0,skyline)
+    box(0xa29d91,x,base+h,z,w+.6,1.1,d+.6)
+    box(0xb6b7b2,x,base+h+2,z,w*.42,4,d*.51)
   }
 }
