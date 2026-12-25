@@ -56,6 +56,7 @@ function shadows(x,z,size){
 scene.fog=new T.FogExp2(0xb8daf1,.00089)
 const fineDetail={value:false}
 const skyUniform={
+  storm:{value:0},
   fineDetail,
   zenith:{value:rgb(0x1872c2)}, horizon:{value:rgb(0xe5f7fc)}, cloud:{value:rgb(0xffffff)},
   season:campusSeason,breeze:breezeTime,stars:{value:0},gold:{value:0},night:{value:0},weather:{value:null},sunDir:{value:V(-.55,.28,-.78).normalize()},sunColor:{value:rgb(0xffefbe)}
@@ -78,7 +79,7 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
   fragmentShader:`
   varying vec3 v;
   uniform vec3 zenith,horizon,cloud,sunDir,sunColor;
-  uniform float stars,gold,night,season,breeze;
+  uniform float stars,gold,night,season,breeze,storm;
   uniform bool fineDetail;
   uniform sampler2D weather;
   ${cloudProjection}
@@ -110,7 +111,7 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
     float mass=cloudMass(bank);
     float tuft=cloudMass(bank*3.8+.05*warp);
     float base=mass+.38*(tuft-.5)+.18*(wisps-.5);
-    base+=cloudBias(season);
+    base+=cloudBias(season)+storm*.27;
     float occluder=cloudMass(bank+stepSun);
     if(fineDetail){
       vec4 mid=texture2D(weather,bank*2.13+warp*.037);
@@ -125,6 +126,7 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
     float edge=(1.-smoothstep(.55,.75,base))*towardSun;
     vec3 shade=mix(zenith,horizon,.27+.10*tuft)*(.77+.19*lit);
     vec3 bankColor=mix(shade,cloud,.23+.69*lit);
+    bankColor*=1.-storm*(.14+.41*smoothstep(.54,1.02,base));
     bankColor+=sunColor*(.24+.57*gold)*edge;
     s=mix(s,bankColor,cover*(.93-.35*night));
     s+=sunColor*towardSun*(.074+.22*gold)*(1.-.61*cover);

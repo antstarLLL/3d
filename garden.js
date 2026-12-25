@@ -48,12 +48,13 @@ function lamp(x,y,z){
 // visibility, so distant walkers never lose individual limbs to primitive LOD.
 const pedestrianSections=new Map(),pedestrianMeshes=[]
 const pedestrianMaterial=landscapeLighting(new T.MeshLambertMaterial({vertexColors:true}))
-function pedestrian(x,y,z,a,pose='standing'){
+function pedestrian(x,y,z,a,pose='standing',route=null){
   const reading=pose==='reading',moving=pose==='walking'
   frame(x,z,a,()=>{
     // Keep these three global RNG draws in their original order: planting and
     // the rest of the campus depend on the shared random sequence.
-    const pants=pick([0x2b4761,0x383748,0x272637]),shirt=pick([0xffebc6,0x24608e,0x9a3b34,0xeeeadd,0x305755,0xe09840]),bag=rand()<.55
+    const pants=pick([0x2b4761,0x383748,0x272637]),top=pick([0xffebc6,0x24608e,0x9a3b34,0xeeeadd,0x305755,0xe09840]),bag=rand()<.55
+    const shirt=route?.shirt??top
     let seed=(Math.imul(Math.round(ox*100),73856093)^Math.imul(Math.round(oz*100),19349663)^Math.round(a*10000))>>>0
     const local=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
     const height=reading?1:.94+local()*.12,width=.91+local()*.18,stride=moving?0:.08+local()*.19
@@ -64,7 +65,7 @@ function pedestrian(x,y,z,a,pose='standing'){
     if(!section){section={positions:[],colors:[],indices:[]};pedestrianSections.set(key,section)}
     const {positions,colors,indices}=section
     const close=reading||moving
-    if(moving)section.joints=[]
+    if(moving){section.joints=[];section.route=route}
     function joint(name,side=0){
       if(moving)section.joints.push({start:positions.length/3,name,side})
     }
@@ -254,7 +255,7 @@ function finishPedestrians(){
     g.computeVertexNormals();g.computeBoundingSphere()
     const mesh=new T.Mesh(g,pedestrianMaterial)
     if(section.joints){
-      libraryWalkers.add(mesh,section.joints)
+      libraryWalkers.add(mesh,section.joints,section.route)
       continue
     }
     mesh.castShadow=mesh.receiveShadow=true
@@ -552,7 +553,8 @@ function build(){
   routes();finishJunctions();land();districts();zehu();eastDistrict()
   northEntrance();eastGate();sideGates()
   vergeGrass.indexPaths();roseGarden.build();yunshan.build()
-  planting();siteDetails();lakesideWillow();finishPlanting();settleGround();finishPedestrians();finish()
+  planting();siteDetails();lakesideWillow();finishPlanting();settleGround()
+  northShuttle.build();finishPedestrians();finish()
 }
 
 // A single tapered, wind-shaped willow silhouettes against the low western sky.

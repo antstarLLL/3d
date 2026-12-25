@@ -1,8 +1,13 @@
 """Bundle local assets for offline use after compiling the TypeScript files."""
+import base64
 import re
 from pathlib import Path
 
 root = Path(__file__).parent
+# A file:// page cannot fetch a sibling WAV in many browsers. Use the same
+# local script in the split and standalone editions, decoded on first use.
+bird = base64.b64encode((root / "音效/林间鸟鸣.wav").read_bytes()).decode("ascii")
+(root / "runtime/bird-call.js").write_text(f"const birdCallWav='{bird}'\n", encoding="ascii")
 page = (root / "index.html").read_text(encoding="utf-8")
 css = (root / "style.css").read_text(encoding="utf-8")
 page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{css}\n</style>")

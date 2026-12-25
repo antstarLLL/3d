@@ -36,7 +36,8 @@
       <button id="sunPlay" data-icon="play" title="播放日落与亮灯"></button>
       <output id="clock" for="sunTime">19:15</output>
       <input id="sunTime" type="range" min="510" max="1200" step="1" value="1155" aria-label="模拟时刻" title="拖动调整时间">
-      <button id="rain" data-icon="rain" title="切换路面和墙面干湿（P）" aria-pressed="false"></button>
+      <button id="rain" data-icon="rain" title="天气 · 按 P 快速切换干湿" aria-controls="weatherPanel" aria-expanded="false" aria-pressed="false"></button>
+      <button data-sound data-icon="speaker" aria-pressed="false" title="开启环境音（M）"></button>
       <button id="lamps" data-icon="lamp" title="切换校园灯光（E）"><span>点灯</span></button>
     </div>
     </div>
@@ -93,6 +94,8 @@
       <select id="shotSelect" aria-label="切换推荐机位或校园地标">
         <option value="" disabled selected>选择机位</option>
         <optgroup label="推荐机位">
+          <option value="umbrellas">图书馆 · 雨中同行</option>
+          <option value="ripples">东门 · 雨落水洼</option>
           <option value="lavender">云山 · 盛夏薰衣草</option>
           <option value="yunshan">云山 · 春日钟楼</option>
           <option value="lavender-dusk">云山 · 花海落日</option>
@@ -113,6 +116,9 @@
           <option value="rain">东门体育馆 · 门厅雨夜</option>
         </optgroup>
         <optgroup label="建筑与街道">
+          <option value="shuttle">北门 · 校园接驳</option>
+          <option value="boarding">北门 · 站台迎送</option>
+          <option value="bikes">北门 · 林下车架</option>
           <option value="wing">明远楼 · 转角窗影</option>
           <option value="ironwork">北门 · 雨水井盖</option>
           <option value="inlet">东门 · 雨后路缘</option>
@@ -145,7 +151,8 @@
     <div class="photoTools">
       <button id="frameShape" data-icon="ratio" title="切换画幅"><span>16:9</span></button>
       <button id="gridToggle" data-icon="thirds" title="三分构图线（G）" aria-pressed="false"></button>
-      <button id="photoRain" data-icon="rain" title="雨后路面与墙面（P）" aria-pressed="false"></button>
+      <button id="photoRain" data-icon="rain" title="天气 · 按 P 快速切换干湿" aria-controls="weatherPanel" aria-expanded="false" aria-pressed="false"></button>
+      <button data-sound data-icon="speaker" aria-pressed="false" title="开启环境音（M）"></button>
       <button id="motionToggle" data-icon="wind" title="云影、风、行人、飞鸟与水波" aria-pressed="false"><span>动态</span></button>
       <button id="drift" data-icon="orbit" title="缓慢运镜" aria-pressed="false"><span>运镜</span></button>
     </div>
@@ -153,6 +160,7 @@
   <div id="viewSlot">
     <div id="finder">
       <div id="thirds" hidden></div>
+      <button id="replayStop" hidden>重播靠站</button>
       <div id="lenses" aria-label="镜头倍率">
         <button data-lens=".7">0.7×</button><button data-lens="1" aria-pressed="true">1×</button>
         <button data-lens="1.6">1.6×</button><button data-lens="2.5">2.5×</button>
@@ -202,6 +210,14 @@
     <a id="savePhoto" data-icon="download" download>保存照片</a>
   </div>
 </dialog>
+<section id="weatherPanel" class="glass" aria-label="天气" hidden>
+  <strong>天气</strong>
+  <div>
+    <button data-weather="dry">晴天</button><button data-weather="wet">雨后</button>
+    <button data-weather="drizzle">细雨</button><button data-weather="shower">阵雨</button>
+    <button data-weather="clearing">雨过天晴 <small>24 秒</small></button>
+  </div>
+</section>
 <div id="toast" role="status"></div>
 <dialog id="modal">
   <div class="dialogTop"><h2></h2><button id="close" data-icon="close" title="关闭"></button></div>
@@ -222,6 +238,7 @@
       <button data-mode="fine"><b>精细</b><span>近看建筑、树木与雨后倒影。设备支持时增强云层、路面积水和环境光。</span></button>
     </div>
     <label><input type="checkbox" id="waves">停下时继续显示云影、风、行人、水波、喷泉与飞鸟</label>
+    <label>环境音量<input id="volume" type="range" min="0" max="100" value="58"><output id="volumeValue" for="volume">58%</output></label>
     <p id="deviceNote"></p>
   </section>
   <section id="guide">
@@ -229,11 +246,12 @@
     <dl>
       <dt>取景</dt><dd>按 C 打开四季相机，点顶部地名选择推荐机位。切换季节和镜头，按 G 显示构图线，点快门预览并保存。四季组照会在同一机位拍下春晨、夏午、秋夕和冬夜。在预览中选「滑动对照」，可选两张并拖动分界线。</dd>
       <dt>光影</dt><dd>点时钟旁的播放键，观看从夕照到亮灯的变化。拖动时间条微调，按 E 或点灯泡开关校园灯光。调整时间后恢复自动亮灯。</dd>
+      <dt>环境音</dt><dd>点雨云旁的扬声器或按 M 开关声音，在「画质」中调节音量。转身听喷泉与接驳车的方向，切换天气听雨声变化。</dd>
       <dt>泽湖</dt><dd>在「地标导览」选择泽湖，点「湖畔观景」从水面看夕照与亭灯。再点「空中俯瞰」返回。</dd>
       <dt>玫瑰园</dt><dd>点击「地标导览」顶部的「玫瑰园」回到春季花期。点「花田近景」看花瓣，或选「步行探索」走入园中小路。</dd>
       <dt>云山</dt><dd>点「云山花海」看夏季的薰衣草。切换到「花穗近景」看蝴蝶，或点「步行探索」沿草径走向钟楼。四季相机还可对比春季初花与夏季盛花。</dd>
       <dt>环顾</dt><dd>按住左键或单指拖动。滚轮或双指捏合缩放。</dd>
-      <dt>雨后</dt><dd>按 P 或点时钟旁的雨云，切换路面和墙面的干湿状态。到体育馆看窗灯倒影，或在四季相机选「红砖窗景」看窗台下的水迹。</dd>
+      <dt>天气</dt><dd>点雨云选择晴天、雨后、细雨或阵雨。「雨过天晴」会播放 24 秒的变化，雨停后保留湿地倒影。按 P 快速切换干湿。四季相机中可用「动态」暂停或继续。</dd>
       <dt>观景</dt><dd>按 H 或双击三维画面隐藏界面。再操作一次或按 Esc 恢复。</dd>
       <dt>平移</dt><dd>按住右键或双指拖动，也可以用 W A S D。</dd>
       <dt>跳转</dt><dd>点击场景标签或地图地标。方向键 ← → 切换地点，R 复位。</dd>
@@ -259,6 +277,7 @@
 <script src="runtime/brick-maps.js"></script>
 <script src="runtime/granite-maps.js"></script>
 <script src="scene.js"></script>
+<script src="weather.js"></script>
 <script src="hall.js"></script>
 <script src="brick.js"></script>
 <script src="surfaces.js"></script>
@@ -277,6 +296,9 @@
 <script src="rose-garden.js"></script>
 <script src="yunshan.js"></script>
 <script src="lake-life.js"></script>
+<script src="shuttle.js"></script>
+<script src="runtime/bird-call.js"></script>
+<script src="ambience.js"></script>
 <script src="photo.js"></script>
 <script src="explore.js"></script>
 </body>

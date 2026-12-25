@@ -65,11 +65,11 @@ function cloudLighting(shader,position=`cameraPosition-vec3(dot(viewMatrix[0].xy
   dot(viewMatrix[1].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition))`,directMask='1.'){
   if(!shader.fragmentShader.includes('#include <lights_fragment_end>'))return
   Object.assign(shader.uniforms,{cloudNoise:skyUniform.weather,cloudSun:skyUniform.sunDir,
-    cloudSeason:campusSeason,cloudWind:breezeTime})
+    cloudSeason:campusSeason,cloudWind:breezeTime,cloudStorm:skyUniform.storm})
   shader.fragmentShader=cloudProjection+`
     uniform sampler2D cloudNoise;
     uniform vec3 cloudSun;
-    uniform float cloudSeason,cloudWind;
+    uniform float cloudSeason,cloudWind,cloudStorm;
     float sunlightThroughClouds(vec3 world){
       if(cloudSun.y<.04)return 1.;
       vec2 p=cloudPoint(world,cloudSun);
@@ -78,7 +78,7 @@ function cloudLighting(shader,position=`cameraPosition-vec3(dot(viewMatrix[0].xy
       vec3 mass=texture2D(cloudNoise,bank).abg;
       vec2 tuft=texture2D(cloudNoise,bank*3.8+.05*warp).ab;
       float density=dot(mass,vec3(.56,.31,.13))+.31*dot(tuft-.5,vec2(.68,.32))+cloudBias(cloudSeason);
-      return 1.-.56*smoothstep(.47,.75,density)*smoothstep(.04,.27,cloudSun.y);
+      return 1.-.56*smoothstep(.47,.75,density+.27*cloudStorm)*smoothstep(.04,.27,cloudSun.y);
     }
   `+shader.fragmentShader.replace('#include <lights_fragment_end>',`
     #include <lights_fragment_end>
@@ -706,6 +706,7 @@ function finishPaving(m,street){
     old(shader,renderer)
     Object.assign(shader.uniforms,{
       film:rainFilm,fineDetail,mirrorValid:mirrorAvailable,pavingImage:pavingMirror,
+      precipitation:rainfall,rainTime:breezeTime,
       mirrorVP:eastWaterMaterial().uniforms.reflectionMatrix,mirrorY:pavingHeight,jetPower:libraryPump,
       pavingGrain:{value:fineNoise},cloudLight:skyUniform.horizon
     })
@@ -724,7 +725,7 @@ function finishPaving(m,street){
         }
       `+shader.fragmentShader
     }
-    shader.fragmentShader=`
+    shader.fragmentShader=rainRipples+`
       uniform bool fineDetail;
       uniform float film,mirrorValid,mirrorY,jetPower;
       uniform vec3 cloudLight;
@@ -826,6 +827,9 @@ function finishPaving(m,street){
           wet=max(wet,level*splash*(.31+.59*puddle));
         }
       `}
+      vec2 impacts=raindropSlope(pavement.xz)*wet*puddle;
+      ${street?'impacts*=1.-ironNormal.z;':''}
+      ripple+=impacts*2.9;
       diffuseColor.rgb*=1.-wet*.54;
       roughnessFactor=mix(roughnessFactor,.145,wet*.88);
     `).replace('#include <opaque_fragment>',`
@@ -859,7 +863,9 @@ function finishPaving(m,street){
             spec+=pathPower*vec3(1.18,.64,.23)*(high+.38*low)*(1.-mirrorValid*flatness);
           }
         `:''}
-        outgoingLight=mix(outgoingLight,spec,wet*glare);
+        float flash=max(0.,dot(impacts,vec2(.58,.82)))+.28*length(impacts);
+        spec+=cloudLight*flash*.46;
+        outgoingLight=mix(outgoingLight,spec,wet*min(1.,glare+.42*flash));
       }
       #include <opaque_fragment>`)
     if(street){

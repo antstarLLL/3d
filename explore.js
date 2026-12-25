@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id)
 const glyphs={
+ speaker:'<path d="M3 9h4l5-4v14l-5-4H3z"/><path class="soundOn" d="M15.5 8.3a5.4 5.4 0 0 1 0 7.4M18.5 5.4a9.4 9.4 0 0 1 0 13.2"/><path class="soundOff" d="m16.5 9.5 5 5m0-5-5 5"/>',
  lavender:'<path d="M6 21 16 5M10 15Q5 14 6 10q4 1 4 5Zm3-5Q9 9 10 5q4 1 3 5Zm-3 5q5 2 7-2-4-1-7 2Zm3-5q5 2 7-2-4-1-7 2Zm3-5q-1-3 3-4 0 4-3 4ZM7 20q6-4 9-1-4 3-9 1Z"/>',
  rose:'<path d="M5 5c4 0 9 2 10 7M5 5c0 6 2 10 7 10s7-5 7-10c-3 0-5 1-7 2M7 5c2-4 8-4 10 0m-5 10v7m0-2c-4 0-6-1-8-4 4 0 6 1 8 4Zm0 1c4 0 7-2 8-5-4 0-7 2-8 5Z"/>',
  swap:'<path d="M3 9h17l-4-4m5 10H4l4 4"/>',
@@ -277,7 +278,7 @@ $('quality').onclick=()=>{
   const adapter=resources.adapter?'当前图形设备 · '+resources.adapter:'浏览器未提供显卡型号。'
   $('deviceNote').textContent=resources.software?'检测到软件渲染，建议选择节能。':
     supportsHDR?adapter:adapter+'　当前使用基础渲染。'
-  openModal('preferences','画质与性能')
+  openModal('preferences','画质、性能与音量')
 }
 $('waves').onchange=()=>{waveMotion=$('waves').checked;redraw()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
@@ -351,6 +352,7 @@ function displayTime(){
 }
 function updateSun(live){
   light=CampusRender.daylight(minute,campusSeason.value)
+  campusWeather.tint(light)
   displayTime()
   skyUniform.zenith.value.copy(light.sky);skyUniform.horizon.value.copy(light.rim)
   skyUniform.cloud.value.copy(light.cloud);skyUniform.sunColor.value.copy(light.disk)
@@ -368,7 +370,8 @@ function updateSun(live){
   }
   if(quality==='eco')scene.environment=null
   else if(!live||abs(minute-lastProbe)>24){
-    skyLight?.refresh(scene,minute+campusSeason.value*1440,light);lastProbe=minute
+    // Cache sky probes in five cloud-cover bands during a clearing.
+    skyLight?.refresh(scene,minute+campusSeason.value*1440+Math.round(skyUniform.storm.value*4)*6000,light);lastProbe=minute
   }
   sunDirty=live
 }
@@ -404,12 +407,10 @@ function toggleLamps(){
 }
 $('lamps').onclick=toggleLamps
 function toggleRain(){
-  rainFilm.value=1-rainFilm.value
-  for(const button of [$('rain'),$('photoRain')])button.setAttribute('aria-pressed',String(!!rainFilm.value))
+  campusWeather.set(rainFilm.value?'dry':'wet')
   toast(rainFilm.value?(quality==='eco'?'雨后 · 节能档简化反射':'雨后 · 路面积水与墙面雨痕'):'干燥')
   redraw()
 }
-$('rain').onclick=toggleRain
 $('sunPlay').onclick=()=>{
   if(lapse){pauseSun();return}
   stopTour()
@@ -444,6 +445,7 @@ function applyState(q){
   state.target.copy(q.target);state.yaw=q.yaw;state.pitch=q.pitch;state.r=q.r
 }
 function go(i,instant=false,keepTour=false){
+  $('replayStop').hidden=true
   studio.stopDrift()
   if(!keepTour)stopTour()
   zoomGoal=null;velocity.x=velocity.z=0
@@ -541,6 +543,7 @@ function inTrack(x,z){
 function floorAt(x,z){
   if(indoor)return .82
   let y=roadFloor(x,z,ground(x,z))
+  if(northShuttle.onPlatform(x,z))y=northShuttle.deck
   if(z>42&&z<89&&abs(x)<45)y=-11
   if(z>19&&z<31&&abs(x)<15)y=(31-z)*.45
   if(onBridge(x,z))y=-23.51+2.87*cos((x-418)*PI/94.3)
@@ -562,6 +565,7 @@ function floorAt(x,z){
   return y
 }
 function free(x,z){
+  if(northShuttle.blocked(x,z))return false
   if(indoor){
     const [u,v]=toPool(x,z)
     return abs(u)<19.9&&v> -31&&v<33.2&&!(abs(u)<13.05&&v> -25.99&&v<28)
@@ -673,6 +677,7 @@ canvas.addEventListener('dblclick',toggleScenery)
 addEventListener('keydown',e=>{
   if(modal.open||$('proof').open||studio.busy||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.code==='KeyC'){if(!e.repeat)studio.toggle();return}
+  if(e.code==='KeyM'){if(!e.repeat)campusAudio.toggle();return}
   if(studio.open){
     if(e.code==='Escape'){studio.toggle();return}
     if(e.target.tagName==='SELECT')return
@@ -787,7 +792,9 @@ function tick(now){
   const spraying=active===4&&fountainClose&&libraryPump.value&&!reduced&&!resources.constrained&&quality!=='eco'&&
     state.r<236&&state.target.distanceToSquared(fountainCenter)<180*180
   const meadow=fieldView&&!reduced&&!resources.constrained&&quality!=='eco'&&state.r<180
-  const live=studio.open?studio.live:!modal.open&&(spraying||meadow||waveMotion)
+  const transit=!reduced&&!resources.constrained&&quality!=='eco'&&northShuttle.near(camera.position)
+  const raining=campusWeather.playing&&(!reduced||campusWeather.mode==='clearing')
+  const live=studio.open?studio.live:!modal.open&&(spraying||meadow||waveMotion||transit||raining)
   const fps=lapse||lampFade?min(resources.frameLimit,quality==='eco'?10:16):resources.frameLimit
   if(wasMoving&&now-prevFrame<1000/fps-1.1){
     raf=requestAnimationFrame(tick);return
@@ -825,11 +832,13 @@ function tick(now){
   }
   if(dirty||moving||wasMoving){
     if(moving)resources.frame(now);else resources.idle()
+    campusWeather.step()
     if(sunDirty)updateSun(lightingLive)
     updateLights(now)
     if(!studio.open)waterClock.value=now*.001
     else if(live)waterClock.value+=elapsed
     renderCampus(moving)
+    campusAudio.update(live||moving&&!studio.open&&!reduced&&!resources.constrained&&quality!=='eco')
     dirty=false
   }
   wasMoving=moving
@@ -838,7 +847,7 @@ function tick(now){
   else if(automatic){
     waterTimer=setTimeout(redraw,max(40,rideStart+7800-performance.now()))
   }else if(live){
-    waterTimer=setTimeout(redraw,quality==='eco'||resources.constrained?300:spraying||meadow?55:130)
+    waterTimer=setTimeout(redraw,quality==='eco'||resources.constrained?raining?96:300:raining?32:spraying||meadow||transit?55:130)
   }
 }
 function renderCampus(moving){
@@ -847,6 +856,7 @@ function renderCampus(moving){
   hallModel.update(camera.position,quality)
   updateTiledRoofs(camera.position,quality)
   updatePlantLOD(camera,moving,quality)
+  northShuttle.update(camera.position,breezeTime.value)
   updatePedestrianLOD(camera.position)
   showBeds(camera.position,moving)
   roseGarden.update(camera.position)
@@ -855,8 +865,10 @@ function renderCampus(moving){
   if(!studio.open)project()
   updateLakeLife(camera,breezeTime.value,campusSeason.value,light.night)
   renderer.info.reset()
+  campusWeather.beforeReflections()
   prepareWater(camera,moving,quality)
   prepareGlass(camera,moving,quality)
+  campusWeather.draw()
   const focus=fieldView===2&&!walking&&!travel&&state.r<14&&camera.position.y-ground(camera.position.x,camera.position.z)<1.9?1.62:0
   presentation.render(scene,camera,quality,moving,moving?resources.motionScale:1,light,focus)
 }
@@ -884,6 +896,8 @@ function resize(){
   redraw()
 }
 build()
+campusWeather.init()
+campusAudio.init()
 studio.init()
 paintMap()
 resize()

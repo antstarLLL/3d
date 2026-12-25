@@ -35,7 +35,7 @@ const waterVertex=`
     bankUV=uv;waterWorld=w.xyz;waterReflection=reflectionMatrix*w;
     gl_Position=projectionMatrix*viewMatrix*w;
   }`
-const waterFragment=`
+const waterFragment=rainRipples+`
   uniform float t,density,reflectionReady,waterGold;
   #ifdef FOUNTAIN
     uniform float pump,basinLights;
@@ -85,6 +85,9 @@ const waterFragment=`
       float fetch=texture2D(waveNoise,p*.009+t*.0007).a;
       float chop=(.6+.87*fetch)*(1.-.61*shore);
       slope=(slope+ripple*.106+wave*.081)*chop;
+    #endif
+    #ifndef INDOOR
+      slope+=raindropSlope(p)*.32;
     #endif
     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
     float facing=clamp(dot(N,E),0.,1.);
@@ -154,6 +157,7 @@ function configureWater(material,height){
   target.texture.colorSpace=T.LinearSRGBColorSpace
   Object.assign(material.uniforms,{
     reflectionMap:{value:target.texture},reflectionMatrix:{value:new T.Matrix4()},reflectionReady:{value:0},
+    precipitation:rainfall,rainTime:breezeTime,
     waterSun:skyUniform.sunDir,waterSunColor:skyUniform.sunColor,waterHorizon:skyUniform.horizon,
     waterGold:skyUniform.gold,waveNoise:{value:fineNoise},shoreMask:{value:shoreMask}
   })

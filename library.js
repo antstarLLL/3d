@@ -349,16 +349,16 @@ function walkingShadow(){
   c.lineCap='round';c.strokeStyle='#172437'
   let ca,sa,stretch
   return {
-    start(mesh,sun){
-      shadow.visible=mesh.visible&&sun.y>.04
+    start(mesh,sun,enabled=true){
+      shadow.visible=enabled&&mesh.visible&&sun.y>.04
       if(!shadow.visible)return
       const yaw=Math.atan2(-sun.x,-sun.z)
       stretch=hypot(sun.x,sun.z)/max(.215,sun.y)
       ca=cos(mesh.rotation.y-yaw);sa=sin(mesh.rotation.y-yaw)
       const length=1.85*stretch+1.35
-      shadow.material.opacity=.45*smooth(.04,.28,sun.y)
+      shadow.material.opacity=.45*smooth(.04,.28,sun.y)*(1-.78*skyUniform.storm.value)
       shadow.position.copy(mesh.position).addScaledVector(V(sin(yaw),0,cos(yaw)),stretch*.925)
-      shadow.position.y=.296;shadow.scale.set(1.42,length,1)
+      shadow.position.y=mesh.position.y+.036;shadow.scale.set(1.42,length,1)
       shadow.rotation.set(-PI/2,yaw,0,'YXZ')
       c.resetTransform();c.clearRect(0,0,64,128)
       c.setTransform(64/1.42,0,0,128/length,32,128*.675/length)
@@ -375,7 +375,9 @@ function walkingShadow(){
 // Two companions follow a stadium-shaped route across the forecourt.
 const libraryWalkers={
   pair:[],last:-1,sun:V(),
-  add(mesh,joints){
+  startTime:0,
+  restart(){this.startTime=breezeTime.value;this.last=-1},
+  add(mesh,joints,route){
     mesh.receiveShadow=true;mesh.visible=false
     const p=mesh.geometry.attributes.position
     p.setUsage(T.DynamicDrawUsage)
@@ -385,29 +387,48 @@ const libraryWalkers={
     mesh.add(shadow)
     const normal=mesh.geometry.attributes.normal
     normal.setUsage(T.DynamicDrawUsage)
-    this.pair.push({mesh,p,rest:p.array.slice(),normal,normals:normal.array.slice(),joints,shade:walkingShadow()})
+    const umbrella=route?null:campusWeather.umbrella(mesh,this.pair.length)
+    this.pair.push({mesh,p,rest:p.array.slice(),normal,normals:normal.array.slice(),joints,route,umbrella,shade:walkingShadow()})
     scene.add(mesh)
   },
   update(eye,time){
     const near=eye.distanceToSquared(fountainCenter)<280*280
-    const tick=near?floor(time*24):-1
-    if(tick===this.last&&this.sun.equals(skyUniform.sunDir.value))return
+    const station=northShuttle.near(eye)
+    const tick=near||station?floor(time*24):-1
+    const raining=rainfall.value>.01
+    if(tick===this.last&&station===this.station&&near===this.near&&this.rain===rainfall.value&&this.sun.equals(skyUniform.sunDir.value))return
+    this.rain=rainfall.value
+    this.station=station;this.near=near
     this.sun.copy(skyUniform.sunDir.value)
     this.last=tick
-    this.pair.forEach(({mesh,p,rest,normal,normals,joints,shade},i)=>{
-      mesh.visible=near
-      if(!near){shade.start(mesh,this.sun);return}
-      const length=54,half=length+5*PI
-      const d=(18.6+i*.43+tick/24*1.24)%(2*half)
-      const sign=d<half?1:-1,u=d%half
-      const theta=max(0,u-length)/5,r=4.49+i*1.02
-      const x=sign*(min(u,length)-27+r*sin(theta)),z=83-sign*r*cos(theta)
-      const period=1.01+i*.037,phase=tick/(24*period)+i*.16
-      const speed=theta>0?1.24*r/5:1.24
-      const hip=.852+.034*sin(TAU*phase)**2,dy=hip-.912
-      mesh.position.set(...libraryPoint(x,.26,z))
-      mesh.rotation.y=libraryAngle+PI/2-theta+(sign<0?PI:0)
-      shade.start(mesh,this.sun)
+    this.pair.forEach(({mesh,p,rest,normal,normals,joints,route,umbrella,shade},i)=>{
+      mesh.visible=route?station:near
+      if(!mesh.visible){shade.start(mesh,this.sun);return}
+      const pose=route?.pose(mesh)
+      const localTime=max(0,tick/24-this.startTime)
+      const period=pose ? .71 : 1.01+i*.037,phase=pose?pose.phase:localTime/period+i*.16
+      let speed=pose?.speed??1.24
+      if(!pose){
+        const length=54,half=length+5*PI
+        const d=(18.6+i*.43+localTime*speed)%(2*half)
+        const sign=d<half?1:-1,u=d%half
+        const theta=max(0,u-length)/5,r=4.49+i*1.02
+        const x=sign*(min(u,length)-length/2+r*sin(theta)),z=-sign*r*cos(theta)
+        if(theta>0)speed*=r/5
+        mesh.position.set(...libraryPoint(x,.26,83+z))
+        mesh.rotation.y=libraryAngle+PI/2-theta+(sign<0?PI:0)
+      }
+      const stride=pose?min(1,speed/1.48):1
+      const hip=mix(.904,.852+.034*sin(TAU*phase)**2,stride),dy=hip-.912
+      const hand=i%2?1:-1
+      if(umbrella){
+        umbrella.visible=raining
+        const opening=.09+.91*smooth(.01,.28,rainfall.value)
+        umbrella.scale.set(opening,1,opening).multiplyScalar(smooth(.01,.09,rainfall.value))
+        umbrella.position.set(hand*.23,1.14+dy,.345)
+        umbrella.rotation.set(-.29+.017*sin(phase*TAU),0,-hand*.16)
+      }
+      shade.start(mesh,this.sun,pose?.shadow)
       shade.line(.392,0,hip+.064,0,0,hip+.37,-.04)
       shade.line(.208,0,hip+.54,.022,0,hip+.72,.04)
       function rotate(joint,end,angle,base,target,z){
@@ -422,12 +443,13 @@ const libraryWalkers={
       // Solve the two fixed-length leg segments in the sagittal plane.
       for(const side of sides){
         const f=(phase+(side<0?.5:0))%1,t=max(0,2*f-1)
-        const ankle=.105+.125*sin(PI*t)**2
         const reach=period*speed*.25*(f<.5?1.-4*f:2*smooth(0,1,t)-1.)
+        const ankle=.105+stride*.125*sin(PI*t)**2+(pose?pose.step(reach):0)
         const span=hypot(hip-ankle,reach)
         const thigh=-Math.atan2(reach,hip-ankle)-Math.acos(clamp((.422**2+span**2-.385**2)/(.844*span),-1,1))
         const kneeY=hip-.422*cos(thigh),kneeZ=-.422*sin(thigh)
-        const arm=.36*cos(TAU*f)-.045
+        const carrying=umbrella&&raining&&side===hand
+        const arm=carrying?-.55:.36*stride*cos(TAU*f)-.045
         const sx=.112*side
         shade.line(.158,sx,hip,0,sx,kneeY,kneeZ)
         shade.line(.136,sx,kneeY,kneeZ,sx,ankle,reach)
@@ -439,9 +461,9 @@ const libraryWalkers={
           switch(joint.name){
             case 'thigh':rotate(joint,end,thigh,.912,hip,0);break
             case 'shin':rotate(joint,end,-Math.atan2(reach-kneeZ,kneeY-ankle),.49,kneeY,kneeZ);break
-            case 'shoe':rotate(joint,end,.32*sin(PI*t)**2,.105,ankle,reach);break
+            case 'shoe':rotate(joint,end,.32*stride*sin(PI*t)**2,.105,ankle,reach);break
             case 'arm':rotate(joint,end,arm,1.37,1.37+dy,0);break
-            case 'forearm':rotate(joint,end,arm-.33,1.1,1.37+dy-.27*cos(arm),-.27*sin(arm));break
+            case 'forearm':rotate(joint,end,carrying?-1.53:arm-.33,1.1,1.37+dy-.27*cos(arm),-.27*sin(arm));break
           }
         }
       }
@@ -537,8 +559,8 @@ function libraryFurniture(){
     libraryFixtures.push([s*41.8,71,2.04,5.9])
   }
 }
-function libraryBicycle(color){
-  const y=.607
+function libraryBicycle(color,base=.26){
+  const y=base+.347
   for(const x of [-.544,.544]){
     part('bikeWheel',0x252827,x,y,0,.325,.325,.325)
     part('bikeRim',0xbab9ae,x,y,0,.301,.301,.301,0,casing)
@@ -547,20 +569,20 @@ function libraryBicycle(color){
       beam(0x898986,[x+u,y+v,0],[x-u,y-v,0],.005)
     }
   }
-  const rear=[-.544,y,0],front=[.544,y,0],axle=[-.064,.54,0],seat=[-.19,1.024,0],head=[.35,1.033,0]
+  const rear=[-.544,y,0],front=[.544,y,0],axle=[-.064,base+.280,0],seat=[-.19,base+.764,0],head=[.35,base+.773,0]
   for(const [a,b] of [[seat,rear],[rear,axle],[axle,head],[axle,seat],[seat,head],[head,front]])beam(color,a,b,.037)
-  beam(iron,seat,[-.216,1.133,0],.032)
-  part('crown',0x403733,-.223,1.145,0,.133,.039,.077)
-  beam(iron,head,[.373,1.219,0],.029)
-  beam(iron,[.373,1.219,-.279],[.373,1.219,.279],.024)
+  beam(iron,seat,[-.216,base+.873,0],.032)
+  part('crown',0x403733,-.223,base+.885,0,.133,.039,.077)
+  beam(iron,head,[.373,base+.959,0],.029)
+  beam(iron,[.373,base+.959,-.279],[.373,base+.959,.279],.024)
   for(const s of sides){
-    beam(iron,[.373,1.219,s*.266],[.263,1.255,s*.266],.043)
-    beam(iron,axle,[-.064+s*.107,.54+s*.051,s*.097],.016)
-    box(0x2c3030,-.064+s*.107,.54+s*.051,s*.145,.075,.021,.102)
+    beam(iron,[.373,base+.959,s*.266],[.263,base+.995,s*.266],.043)
+    beam(iron,axle,[-.064+s*.107,base+.280+s*.051,s*.097],.016)
+    box(0x2c3030,-.064+s*.107,base+.280+s*.051,s*.145,.075,.021,.102)
   }
-  part('post',0x4b504f,-.064,.54,.036,.084,.043,.084,0,casing,PI/2)
-  beam(iron,axle,[-.16,.26,-.144],.018)
-  shade(0,.26,0,2.32,.54)
+  part('post',0x4b504f,-.064,base+.280,.036,.084,.043,.084,0,casing,PI/2)
+  beam(iron,axle,[-.16,base,-.144],.018)
+  shade(0,base,0,2.32,.54)
 }
 function libraryPalm(x,z){
   const h=5.76+.6*sin(x+z)

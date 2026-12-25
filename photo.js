@@ -13,6 +13,10 @@ const studio={
   },
   sequence:[['春晨',555],['夏午',780],['秋夕',1056],['冬夜',1140]],
   walks:{
+    ripples:[-1085.76,-415.15,1.596,.756,1.6],
+    shuttle:[-18.98,425.74,2.21,.062,1.6],
+    boarding:[-25.42,434.79,-.166,.268],
+    bikes:[-20.86,433.65,-2.07,.194],
     wing:[84.4,-13.6,2.26,-.37],
     ironwork:[28.64,428.73,1.116,.759,1.6],
     inlet:[-1085.76,-415.15,1.596,.756,1.6],
@@ -23,6 +27,8 @@ const studio={
     'rose-walk':[693.93,364.65,.21,.193]
   },
   routes:{
+    umbrellas:[4,1010,1],ripples:[10,935,2],
+    shuttle:[1,615,1],boarding:[1,926,1],bikes:[1,959,2],
     wing:[0,889,1],ironwork:[1,755,1],inlet:[10,949,2],
     'north-canopy':[1,605,1],'east-canopy':[10,635,1],'east-autumn':[10,995,2],'lavender-walk':[7,yunshan.time,1],
     get 'rose-walk'(){return [roseIndex,roseGarden.bloomTime,0]},
@@ -59,8 +65,12 @@ const studio={
       grid.hidden=!grid.hidden
       $('gridToggle').setAttribute('aria-pressed',String(!grid.hidden))
     }
-    $('photoRain').onclick=toggleRain
     $('motionToggle').onclick=()=>this.animation(!this.live)
+    $('replayStop').onclick=()=>{
+      if(this.busy)return
+      northShuttle.arrive(-2.6)
+      this.animation(true)
+    }
     $('drift').onclick=()=>{
       if(this.drift){this.stopDrift();redraw();return}
       interrupt()
@@ -162,10 +172,21 @@ const studio={
     lakeClose=value==='lake';fountainClose=value==='fountain'||courtyard&&value!=='library-life';roseClose=value==='roses';gymCorner=false
     fieldView=value==='lavender'?2:preset?.[0]===7?1:0
     go(preset?preset[0]:Number(value),true)
+    $('replayStop').hidden=value!=='boarding'&&value!=='shuttle'
     if(preset){
+      if(value==='shuttle'||value==='bikes')northShuttle.arrive()
+      if(value==='boarding')northShuttle.arrive(this.live?0:1.88)
       this.season(preset[2]);setMinute(preset[1])
-      rainFilm.value=Number(lamps||value==='rain'||value==='dusk'||value==='avenue'||value==='library-rain'||value==='inlet')
-      for(const b of [$('rain'),$('photoRain')])b.setAttribute('aria-pressed',String(!!rainFilm.value))
+      const wet=lamps||value==='rain'||value==='dusk'||value==='avenue'||value==='library-rain'||value==='inlet'
+      campusWeather.set(value==='umbrellas'||value==='ripples'?'shower':wet?'wet':'dry')
+      if(value==='umbrellas'){
+        walkMode(true)
+        libraryWalkers.restart()
+        state.target.set(...libraryPoint(-3.25,1.97,74.83))
+        state.yaw=libraryAngle+Math.atan2(5.1,-3.29)
+        state.pitch=.115
+        this.lens(1.6)
+      }
       if(value==='dusk'||value==='avenue')lampOverride=1
       if(value==='avenue')walkMode(true,true,false,hillStarts.uphill)
       if(this.walks[value]){

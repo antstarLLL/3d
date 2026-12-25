@@ -437,7 +437,7 @@ const vergeGrass=(()=>{
           if(d<.2||r<.36+.23*patch||r>1.45||rand()<smooth(1.,1.45,r))continue
           fade=.24+.69*smooth(.39,1.17,r)
         }else if(d<.045||d>(inGarden?1.15:9.6)||rand()<smooth(2+patch,7+2.6*patch,d))continue
-        if(roadFloor(px,pz)>-Infinity)continue
+        if(roadFloor(px,pz)>-Infinity||northShuttle.onPlatform(px,pz))continue
         const y=soilHeight(px,pz)
         const scale=(.65+.82*rand())*(.62+.58*patch+.53*exp(-d*1.9))
         plant.position.set(px,y-.008,pz)
