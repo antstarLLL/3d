@@ -70,6 +70,9 @@
     <button id="roseView" data-icon="rose" hidden>花田近景</button>
     <button id="fieldView" data-icon="lavender" hidden>云山花海</button>
     <button id="fountainView" data-icon="water" hidden>喷泉近景</button>
+    <button id="libraryEnter" data-icon="book" hidden>进入馆内</button>
+    <button id="schoolEnter" data-icon="walk" hidden>进入学院</button>
+    <button id="gymEnter" data-icon="gym" hidden>进入球馆</button>
     <button id="gymView" data-icon="gym" hidden>转角视角</button>
     <button id="indoor" data-icon="swim" hidden>进入泳馆</button>
     <button id="tour" data-icon="play">自动游览</button>
@@ -84,6 +87,20 @@
   <div id="stick"><div></div></div>
   <div id="walkHint">W A S D 移动　·　拖动环顾</div>
   <div id="grade" hidden><b></b><span></span></div>
+  <div id="reading" role="group" aria-label="图书馆室内（模拟布局）" hidden>
+    <button data-room="library-hall">中庭</button>
+    <button data-room="library-stacks">书库</button>
+    <button data-room="library-study">自习区</button>
+  </div>
+  <div id="rooms" role="group" aria-label="软件学院室内（模拟布局）" hidden>
+    <button data-room="software-lobby">大厅</button>
+    <button data-room="software-class">教室</button>
+    <button data-room="software-lab">机房</button>
+  </div>
+  <div id="courts" role="group" aria-label="切换球馆" hidden>
+    <button data-court="basketball">篮球馆</button>
+    <button data-court="badminton">羽毛球馆</button>
+  </div>
   <button id="exitWalk" data-icon="back">退出步行</button>
 </div>
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">地图数据 © OpenStreetMap 贡献者</a>
@@ -99,6 +116,9 @@
           <option value="lavender">云山 · 盛夏薰衣草</option>
           <option value="yunshan">云山 · 春日钟楼</option>
           <option value="lavender-dusk">云山 · 花海落日</option>
+          <option value="peach">软件学院 · 桃花映门</option>
+          <option value="peach-summer">软件学院 · 初夏花径</option>
+          <option value="peach-lake">泽湖 · 桃柳相映</option>
           <option value="roses">玫瑰园 · 四月花田</option>
           <option value="lake">泽湖 · 暮色归鸟</option>
           <option value="spring">明远楼 · 春日长阶</option>
@@ -107,15 +127,28 @@
           <option value="eaves">明远楼 · 陶瓦屋脊</option>
           <option value="summer">游泳馆 · 盛夏云湖</option>
           <option value="fountain">图书馆 · 喷泉倒影</option>
+          <option value="library-hall">图书馆 · 环形中庭</option>
+          <option value="library-stacks">图书馆 · 开架书库</option>
+          <option value="library-study">图书馆 · 自习区</option>
+          <option value="library-window">图书馆 · 隔窗观泉</option>
           <option value="portico">图书馆 · 柱廊映泉</option>
           <option value="autumn">图书馆 · 秋日穹顶</option>
           <option value="winter">钟楼 · 冬日晨光</option>
           <option value="avenue">北门 · 坡道暮灯</option>
           <option value="morning">东门体育馆 · 清晨侧光</option>
+          <option value="basketball">篮球馆 · 场边</option>
+          <option value="badminton">羽毛球馆 · 网前</option>
           <option value="dusk">东门体育馆 · 雨后暮色</option>
           <option value="rain">东门体育馆 · 门厅雨夜</option>
         </optgroup>
         <optgroup label="建筑与街道">
+          <option value="software">软件学院 · 正面全景</option>
+          <option value="software-lobby">软件学院 · 大厅</option>
+          <option value="software-garden">软件学院 · 隔窗望春</option>
+          <option value="software-class">软件学院 · 多媒体教室</option>
+          <option value="software-lab">软件学院 · 实验机房</option>
+          <option value="software-door">软件学院 · 双匾门厅</option>
+          <option value="software-night">软件学院 · 门廊夜灯</option>
           <option value="shuttle">北门 · 校园接驳</option>
           <option value="boarding">北门 · 站台迎送</option>
           <option value="bikes">北门 · 林下车架</option>
@@ -223,6 +256,7 @@
   <div class="dialogTop"><h2></h2><button id="close" data-icon="close" title="关闭"></button></div>
   <section id="slopes" hidden aria-label="花园和坡道">
     <button id="findLavender" data-icon="lavender">云山花海</button>
+    <button id="findPeach" data-icon="rose">软院桃花</button>
     <button id="findRoses" data-icon="rose">玫瑰园</button>
     <button data-hill="uphill"><svg viewBox="0 0 44 20" aria-hidden="true"><path d="M2 17C18 17 24 4 42 3"/></svg>北门上坡</button>
     <button data-hill="downhill"><svg viewBox="0 0 44 20" aria-hidden="true"><path d="M2 3C18 3 24 16 42 17"/></svg>云山下坡</button>
@@ -290,6 +324,8 @@
 <script src="district.js"></script>
 <script src="gates.js"></script>
 <script src="east.js"></script>
+<script src="indoor-parts.js"></script>
+<script src="gym-interior.js"></script>
 <script src="library.js"></script>
 <script src="dining.js"></script>
 <script src="grounds.js"></script>
@@ -299,6 +335,10 @@
 <script src="shuttle.js"></script>
 <script src="runtime/bird-call.js"></script>
 <script src="ambience.js"></script>
+<script src="software.js"></script>
+<script src="library-interior.js"></script>
+<script src="software-interior.js"></script>
+<script src="peach.js"></script>
 <script src="photo.js"></script>
 <script src="explore.js"></script>
 </body>

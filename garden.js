@@ -64,7 +64,7 @@ function pedestrian(x,y,z,a,pose='standing',route=null){
     let section=pedestrianSections.get(key)
     if(!section){section={positions:[],colors:[],indices:[]};pedestrianSections.set(key,section)}
     const {positions,colors,indices}=section
-    const close=reading||moving
+    const close=reading||moving||pose==='chatting'
     if(moving){section.joints=[];section.route=route}
     function joint(name,side=0){
       if(moving)section.joints.push({start:positions.length/3,name,side})
@@ -221,7 +221,7 @@ function pedestrian(x,y,z,a,pose='standing',route=null){
       rings(hair,[[0,1.635,-.018,.108,.088],[0,1.72,-.012,.094,.081],[0,1.75,-.014,.042,.041]],8)
     }
     if(longHair)rings(hair,[[0,1.43,-.071,.104,.045],[0,1.63,-.066,.111,.054]],6)
-    if(reading||moving){
+    if(close){
       for(const s of [-1,1]){
         rings(skin,[[s*.098,1.535,0,.014,.019],[s*.1,1.59,0,.016,.019]],6)
         limb(hair,[s*.016,1.599,.107],[s*.055,1.596,.086],.004,.003)
@@ -543,6 +543,7 @@ function planting(){
   }
   shorePlants();avenueLights()
   frame(194,-472,libraryAngle,libraryFurniture)
+  softwareSchool.build()
   bakeLamps()
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(bulbs,3))
@@ -553,8 +554,8 @@ function build(){
   routes();finishJunctions();land();districts();zehu();eastDistrict()
   northEntrance();eastGate();sideGates()
   vergeGrass.indexPaths();roseGarden.build();yunshan.build()
-  planting();siteDetails();lakesideWillow();finishPlanting();settleGround()
-  northShuttle.build();finishPedestrians();finish()
+  planting();siteDetails();lakesideWillow();peachWalk.build();finishPlanting();settleGround()
+  northShuttle.build();softwareSchool.students();finishPedestrians();finish()
 }
 
 // A single tapered, wind-shaped willow silhouettes against the low western sky.

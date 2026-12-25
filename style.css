@@ -68,6 +68,9 @@ h2{font:700 24px/1.45 var(--serif);letter-spacing:.07em;margin:0}
 #slopes{display:flex;gap:8px;margin-bottom:13px}
 #slopes button{flex:1;border-radius:14px;background:#155e56;color:#fff;padding:12px 0;letter-spacing:.05em}
 #slopes button:hover{background:#23766a}
+#slopes #findPeach{background:#a94865}
+#slopes #findPeach:hover{background:#8b3657}
+#slopes #findPeach svg{stroke:#ffe3e2;width:21px}
 #slopes #findRoses{background:#923952}
 #slopes #findRoses:hover{background:#752b40}
 #slopes #findRoses svg{stroke:#ffe3e2;height:21px}
@@ -83,7 +86,7 @@ h2{font:700 24px/1.45 var(--serif);letter-spacing:.07em;margin:0}
 @media(max-width:550px){
   #slopes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
   #slopes button{grid-column:span 2;gap:4px;padding:10px 0;font-size:13px}
-  #slopes :is(#findLavender,#findRoses){grid-column:span 3}
+  #slopes :is(#findLavender,#findPeach,#findRoses){letter-spacing:0;white-space:nowrap}
   #slopes svg{width:clamp(17px,6vw,28px)}
   #slopes button[data-hill]{white-space:nowrap;letter-spacing:0}
   #grade{padding:8px 12px;bottom:calc(5vh + 50px)}
@@ -213,9 +216,19 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
 }
 @media(max-height:545px){#mini{bottom:22px}}
 
-#gymView,#indoor{background:#106a64;border-color:#ade7da;color:white}
+:is(#gymEnter,#schoolEnter,#libraryEnter),#indoor{background:#106a64;border-color:#ade7da;color:white}
+:is(#courts,#rooms,#reading){position:fixed;right:var(--edge);bottom:calc(5vh + 59px);background:var(--paper);color:var(--ink);border-radius:25px;padding:4px;display:flex;box-shadow:0 3px 16px #11232242}
+:is(#courts,#rooms,#reading) button{border-radius:22px;padding:9px 15px;font-size:14px}
+:is(#courts,#rooms,#reading) button[aria-pressed=true]{background:var(--pine);color:white}
+@media(max-width:1050px){:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])~#tour{display:none}}
+@media(max-width:540px){
+  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands button{padding:0 8px}
+  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands svg{display:none}
+  :is(#courts,#rooms,#reading) button{padding:9px 11px}
+}
 @media(max-width:850px){#gymView:not([hidden])~#tour,#indoor:not([hidden])~#tour{display:none}}
 @media(max-width:520px){#info:has(#indoor:not([hidden])) #story{max-width:calc(100vw - 36px)}}
+@media(max-width:350px){#reading button{padding:9px 7px}}
 @media(max-width:380px){.mapspot{width:18px;height:18px;font-size:10px}}
 .mapspot > *{pointer-events:none}
 #quality{height:46px;border-radius:26px;padding:0 17px;font-size:14px;font-weight:500}

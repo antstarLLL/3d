@@ -229,10 +229,13 @@ const urbanMaterials=[false,true].map(dorm=>{
 })
 function campusArchitecture(){
   const walls=urbanMaterials.map(()=>({p:[],uv:[],cols:[],seeds:[]}))
-  for(const [name,dorm,ring] of campusBlocks){
+  for(const [name,dorm,footprint] of campusBlocks){
+    const software=name===softwareSchool.name
+    const ring=software?softwareSchool.rear:footprint
     if(ring.length<3)continue
-    const b=bounds(ring)
-    const floors=/碑廊|晚翠园|温室/.test(name)?1:/食堂|校史馆/.test(name)?3:dorm?6:pick([4,5,5,6])
+    const b=bounds(footprint)
+    const typicalFloors=/碑廊|晚翠园|温室/.test(name)?1:/食堂|校史馆/.test(name)?3:dorm?6:pick([4,5,5,6])
+    const floors=software?4:typicalFloors
     // The anonymous footprint on this parcel lies within the west stand.
     if(name==='楼宇'&&hypot(b.x-378,b.z+884)<3){
       for(let i=0;i<12;i++)rand()
@@ -244,7 +247,7 @@ function campusArchitecture(){
       for(let i=0;i<12;i++)rand()
       continue
     }
-    mapSolids.push({...b,name})
+    mapSolids.push({...b,name,ring:software?softwareSchool.outline:ring})
     if(name==='东附楼'||name==='西附楼'){
       libraryAnnex(ring)
       // Preserve the former wall tint, roof colour and roof equipment sequence.
@@ -254,8 +257,8 @@ function campusArchitecture(){
     // Retain a horizontal roof. On a hillside, continue the facade down
     // to the lower street instead of leaving a high, blank plinth.
     const edges=ring.map(([x,z])=>ground(x,z))
-    const storey=dorm?3.42:4.26
-    const base=max(ground(b.x,b.z),max(...edges)-storey)
+    const storey=software?3.56:dorm?3.42:4.26
+    const base=software?23.45:max(ground(b.x,b.z),max(...edges)-storey)
     const foot=h=>base-storey*max(0,Math.round((base-h)/storey))
     const roofHeight=base+floors*storey
     const h=roofHeight-base
@@ -291,7 +294,8 @@ function campusArchitecture(){
     for(let k=0;k<cap.length;k+=9)triangle(color,cap.slice(k,k+3),cap.slice(k+3,k+6),cap.slice(k+6,k+9))
     for(let j=0;j<5;j++){
       const xx=range(b.l+5,b.r-5),zz=range(b.s+5,b.n-5)
-      if(containsPoint(xx,zz,ring)&&containsPoint(xx+4,zz+4,ring)){
+      if(containsPoint(xx,zz,footprint)&&containsPoint(xx+4,zz+4,footprint)){
+        if(software&&!containsPoint(xx,zz,ring))continue
         box(0xc4b5a2,xx,roofHeight+.9,zz,5,1.42,3)
         box(0x7b8280,xx,roofHeight+1.66,zz,5.33,.2,3.4)
       }

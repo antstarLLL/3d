@@ -4,6 +4,7 @@ const studio={
   open:false,live:false,drift:null,busy:false,frame:null,format:'postcard',url:null,
   shapes:[[16,9],[3,4],[1,1]],shape:0,
   names:['春樱','盛夏','金秋','暖冬'],
+  get place(){return building?.plans[building.name].label??sportsHall.plans[sportsHall.name]?.label??spots[active].name},
   // Constrain orbit angles on close shots to keep the camera outside the wall.
   details:{
     brick:{at:[79,13.75,-3.24],eye:[82.35,12.54,-6.62],facing:PI/2},
@@ -13,6 +14,11 @@ const studio={
   },
   sequence:[['春晨',555],['夏午',780],['秋夕',1056],['冬夜',1140]],
   walks:{
+    'software-door':[...softwareSchool.front(.1,3.6),softwareSchool.a+.011,-.19,1.24],
+    'software-night':[...softwareSchool.front(-6.2,4),softwareSchool.a-.58,-.154],
+    get peach(){return [...peachWalk.spot.foot,peachWalk.spot.look]},
+    'peach-summer':[-407.45,-339.4,1.277,-.1],
+    'peach-lake':[318,379,-1.65,-.14],
     ripples:[-1085.76,-415.15,1.596,.756,1.6],
     shuttle:[-18.98,425.74,2.21,.062,1.6],
     boarding:[-25.42,434.79,-.166,.268],
@@ -27,6 +33,16 @@ const studio={
     'rose-walk':[693.93,364.65,.21,.193]
   },
   routes:{
+    get software(){return [peachIndex,817,0]},
+    get 'software-lobby'(){return [peachIndex,890,0]},
+    get 'software-garden'(){return [peachIndex,850,0]},
+    get 'software-class'(){return [peachIndex,890,0]},
+    get 'software-lab'(){return [peachIndex,890,0]},
+    get 'software-door'(){return [peachIndex,884,0]},
+    get 'software-night'(){return [peachIndex,1155,1]},
+    get peach(){return [peachIndex,889,0]},
+    get 'peach-summer'(){return [peachIndex,942,1]},
+    'peach-lake':[3,720,0],
     umbrellas:[4,1010,1],ripples:[10,935,2],
     shuttle:[1,615,1],boarding:[1,926,1],bikes:[1,959,2],
     wing:[0,889,1],ironwork:[1,755,1],inlet:[10,949,2],
@@ -37,8 +53,10 @@ const studio={
     lake:[3,1056,2],spring:[0,562,0],brick:[0,889,1],summer:[8,775,1],
     study:[0,1150,1],eaves:[0,856,1],portico:[4,640,1],
     fountain:[4,968,1],autumn:[4,956,2],winter:[2,556,3],avenue:[1,1114,0],
+    'library-hall':[4,838,1],'library-stacks':[4,878,1],'library-study':[4,947,1],'library-window':[4,968,1],
     'library-am':[4,555,1],'library-noon':[4,780,1],'library-dusk':[4,1066,1],'library-rain':[4,1155,1],
     'library-life':[4,635,1],'library-lamps':[4,1147,1],
+    basketball:[9,685,1],badminton:[9,936,1],
     // Walking poses relative to the hall, in metres and radians.
     morning:[9,526,0,[-66.8,24,.62,-.16]],
     dusk:[9,1114,2,[-66.1,-20,-.561,-.15]],
@@ -168,7 +186,8 @@ const studio={
     const preset=this.routes[value]
     this.lens(1)
     const lamps=value==='library-lamps'
-    const courtyard=value.startsWith('library-')&&!lamps
+    const libraryRoom=Object.hasOwn(libraryInterior.plans,value)
+    const courtyard=value.startsWith('library-')&&!lamps&&!libraryRoom&&value!=='library-window'
     lakeClose=value==='lake';fountainClose=value==='fountain'||courtyard&&value!=='library-life';roseClose=value==='roses';gymCorner=false
     fieldView=value==='lavender'?2:preset?.[0]===7?1:0
     go(preset?preset[0]:Number(value),true)
@@ -179,6 +198,21 @@ const studio={
       this.season(preset[2]);setMinute(preset[1])
       const wet=lamps||value==='rain'||value==='dusk'||value==='avenue'||value==='library-rain'||value==='inlet'
       campusWeather.set(value==='umbrellas'||value==='ripples'?'shower':wet?'wet':'dry')
+      if(libraryRoom||Object.hasOwn(softwareInterior.plans,value))enterRoom(value)
+      if(value==='library-window'){
+        enterRoom('library-hall')
+        state.target.set(...libraryPoint(1.62,libraryInterior.landing+1.86,42.25))
+        state.yaw=libraryAngle+PI+.012;state.pitch=.045
+        this.lens(1.85)
+      }
+      if(value==='software-garden'){
+        enterRoom('software-lobby')
+        const [x,z]=softwareSchool.front(0,-11.22)
+        state.target.set(x,softwareSchool.landing+1.86,z)
+        state.yaw=softwareSchool.a+PI;state.pitch=0
+        this.lens(1.39)
+      }
+      if(Object.hasOwn(sportsHall.plans,value))enterCourt(value)
       if(value==='umbrellas'){
         walkMode(true)
         libraryWalkers.restart()
@@ -223,6 +257,7 @@ const studio={
         state.target.set(u,floorAt(u,v)+1.86,v)
         state.yaw=eastAngle-PI/2+yaw;state.pitch=pitch
       }
+      if(value==='software')softwareSchool.overview()
       if(value==='winter')state.r*=1.12
     }
     redraw()
@@ -274,7 +309,7 @@ const studio={
       if(!blob)throw Error('Unable to encode print')
       this.url=URL.createObjectURL(blob)
       $('proofImage').src=$('savePhoto').href=this.url
-      this.fileName=['云大呈贡',spots[active].name,this.format==='series'?'四季组照':this.names[campusSeason.value]+'-'+$('clock').value.replace(':','')].join('-')+'.png'
+      this.fileName=['云大呈贡',this.place,this.format==='series'?'四季组照':this.names[campusSeason.value]+'-'+$('clock').value.replace(':','')].join('-')+'.png'
       $('proofModes').hidden=this.format!=='series'
       this.pair=[0,3];$('splitRange').value=50
       this.compare(false)
@@ -315,8 +350,8 @@ const studio={
     ctx.drawImage(pic,pad,pad)
     ctx.fillRect(pad+Math.round(w*Number($('splitRange').value)/100)-1,pad,2,h)
     const tags=this.pair.map(i=>this.sequence[i][0])
-    printFooter(ctx,pad,pad+h,w,spots[active].name,tags.join('   /   '))
-    $('savePhoto').download=['云大呈贡',spots[active].name,...tags].join('-')+'.png'
+    printFooter(ctx,pad,pad+h,w,this.place,tags.join('   /   '))
+    $('savePhoto').download=['云大呈贡',this.place,...tags].join('-')+'.png'
     $('savePhoto').href=paper.toDataURL('image/png')
   },
   print(now){
@@ -358,7 +393,7 @@ const studio={
         ctx.shadowBlur=4;ctx.shadowColor='#102522';ctx.fillStyle='#ffffffdf'
         ctx.fillText('地图数据 © OpenStreetMap 贡献者',w*.986,h-w*.013)
       }else{
-        printFooter(ctx,space,space+height,width,spots[active].name,
+        printFooter(ctx,space,space+height,width,this.place,
           series?'四季同景':this.names[original.season]+'   /   '+$('clock').value)
       }
       return sheet
