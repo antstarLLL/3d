@@ -1,6 +1,10 @@
 // Stone and brick share a quality budget but decode independently. Each set
 // stays procedural until its own maps have all arrived.
 const graniteFinish={color:{value:null},fields:{value:null},ready:{value:false}}
+const barkFinish={color:{value:null},fields:{value:null},ready:{value:false}}
+const grassFinish={color:{value:null},fields:{value:null},ready:{value:false}}
+const asphaltFinish={color:{value:null},fields:{value:null},ready:{value:false}}
+const concreteFinish={color:{value:null},fields:{value:null},ready:{value:false}}
 const brickFinish={
   color:{value:null},normal:{value:null},fields:{value:null},ready:{value:false},
   size:0,revision:0,loading:false,
@@ -32,7 +36,11 @@ const brickFinish={
     this.loading=!!size
     await Promise.all([
       this.loadSet(revision,this,[this.color,this.normal,this.fields],redBrickSources,size,'砖墙'),
-      this.loadSet(revision,graniteFinish,[graniteFinish.color,graniteFinish.fields],graniteSources,size/2,'石材')
+      this.loadSet(revision,graniteFinish,[graniteFinish.color,graniteFinish.fields],graniteSources,size/2,'石材'),
+      this.loadSet(revision,barkFinish,[barkFinish.color,barkFinish.fields],barkSources,min(1024,size/2),'树皮'),
+      this.loadSet(revision,grassFinish,[grassFinish.color,grassFinish.fields],grassSources,min(1024,size/2),'草地'),
+      this.loadSet(revision,asphaltFinish,[asphaltFinish.color,asphaltFinish.fields],asphaltSources,min(1024,size/2),'路面'),
+      this.loadSet(revision,concreteFinish,[concreteFinish.color,concreteFinish.fields],concreteSources,min(1024,size/2),'混凝土')
     ])
     if(revision===this.revision)this.loading=false
   },

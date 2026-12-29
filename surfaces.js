@@ -8,7 +8,7 @@ const contactStamp=document.createElement('canvas')
 contactStamp.width=contactStamp.height=56
 {
   const c=contactStamp.getContext('2d'),g=c.createRadialGradient(28,28,0,28,28,28)
-  g.addColorStop(0,'rgba(18,26,14,.82)');g.addColorStop(.42,'rgba(25,30,20,.39)');g.addColorStop(1,'rgba(15,20,15,0)')
+  g.addColorStop(0,'rgba(12,18,9,.94)');g.addColorStop(.38,'rgba(20,25,16,.56)');g.addColorStop(1,'rgba(12,18,12,0)')
   c.fillStyle=g;c.fillRect(0,0,56,56)
 }
 function rootShade(x,z,r){
@@ -386,7 +386,12 @@ function naturalFinish(material,isSoil=false){
     previous(shader,renderer)
     shader.uniforms.grain={value:fineNoise}
     shader.uniforms.contactMask={value:terrainMap}
-    if(isSoil)shader.uniforms.campusSeason=campusSeason
+    if(isSoil)Object.assign(shader.uniforms,{
+      campusSeason,
+      grassColor:grassFinish.color,
+      grassFields:grassFinish.fields,
+      grassReady:grassFinish.ready
+    })
     const ends=isSoil?'':'varying vec4 faceEnds;\n'
     shader.vertexShader=ends+'varying vec3 surfaceP;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       vec4 place=vec4(transformed,1.);
@@ -424,6 +429,30 @@ function naturalFinish(material,isSoil=false){
       f+=sward*dot(tips-.5,vec3(.48,.36,.28));
       diffuseColor.rgb*=mix(vec3(.80,.95,.86),vec3(1.17,1.02,.89),
         smoothstep(.25,.78,.46*a.g+.31*b.b+.23*c.r));
+      // Blend Poly Haven CC0 scanned grass PBR texture with multi-octave noise patches
+      if(grassReady){
+        vec2 gUv1=surfaceP.xz*.23;
+        vec2 gUv2=mat2(.80,-.60,.60,.80)*surfaceP.xz*.11+vec2(.37,.61);
+        vec3 gCol1=texture2D(grassColor,gUv1).rgb;
+        vec3 gCol2=texture2D(grassColor,gUv2).rgb;
+        vec3 scanGrass=mix(gCol1,gCol2,.42);
+        // Subtle normal/height micro-contrast from packed normal+roughness map
+        vec3 gPack=texture2D(grassFields,gUv1).rgb;
+        float microShade=mix(.84,1.16,gPack.b);
+        float grassFade=1.-smoothstep(.045,.28,length(fwidth(surfaceP.xz)));
+        vec3 groundMix=scanGrass*microShade;
+        // Noise-driven patches: deep green, dry yellow straw, exposed soil
+        float patchDeep=smoothstep(.42,.74,.55*b.g+.45*large.g);
+        float patchDry=smoothstep(.52,.82,.50*b.r+.30*large.a+.20*a.r);
+        float patchSoil=smoothstep(.64,.90,.52*a.a+.34*b.a+.14*c.g);
+        groundMix=mix(groundMix,vec3(.085,.165,.058),patchDeep*.42);
+        groundMix=mix(groundMix,vec3(.29,.24,.105),patchDry*.48);
+        groundMix=mix(groundMix,vec3(.19,.14,.095),patchSoil*.52);
+        // Reduce saturation and slightly lower brightness for photorealistic ground
+        float gLuma=dot(groundMix,vec3(.299,.587,.114));
+        groundMix=mix(vec3(gLuma),groundMix,.72)*.86;
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*.82,groundMix,.74),grassFade*.88+.12);
+      }
       if(campusSeason>.5){
         // Soil and exposure vary the amount of green grass in the dry season.
         float dry=smoothstep(.24,.73,.32*large.a+.42*b.b+.26*a.a);
@@ -447,7 +476,7 @@ function naturalFinish(material,isSoil=false){
           diffuseColor.rgb=mix(diffuseColor.rgb,straw,.26+.65*dry);
         }
       }
-      diffuseColor.rgb*=clamp(1.+f,.48,1.48)*(.32+.68*ao);
+      diffuseColor.rgb*=clamp(1.+f,.46,1.44)*(.18+.82*ao);
       diffuseColor.rgb+=vec3(.054,.014,-.018)*(b.b-.5);
       float edge=smoothstep(1050.,1620.,max(abs(surfaceP.x),abs(surfaceP.z)));
       diffuseColor.rgb*=1.+edge*(.32*(large.a-.5)+.34*(large.b-.5)-.12);
@@ -564,7 +593,7 @@ function naturalFinish(material,isSoil=false){
       }
       diffuseColor.rgb*=max(.45,1.+variation);
     `
-    const seasonUniform=isSoil?'uniform sampler2D plantCover; uniform float campusSeason;\n':''
+    const seasonUniform=isSoil?'uniform sampler2D plantCover,grassColor,grassFields; uniform float campusSeason; uniform bool grassReady;\n':''
     shader.fragmentShader=seasonUniform+'varying vec3 surfaceP;\nuniform sampler2D grain,contactMask;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+(isSoil?terrain:architecture))
     pathLighting(shader,'surfaceP',isSoil?'plantShade':'1.')
     if(isSoil)shader.uniforms.plantCover={value:flowerCover.map}
@@ -708,7 +737,9 @@ function finishPaving(m,street){
       film:rainFilm,fineDetail,mirrorValid:mirrorAvailable,pavingImage:pavingMirror,
       precipitation:rainfall,rainTime:breezeTime,
       mirrorVP:eastWaterMaterial().uniforms.reflectionMatrix,mirrorY:pavingHeight,jetPower:libraryPump,
-      pavingGrain:{value:fineNoise},cloudLight:skyUniform.horizon
+      pavingGrain:{value:fineNoise},cloudLight:skyUniform.horizon,
+      asphaltColor:asphaltFinish.color,asphaltFields:asphaltFinish.fields,asphaltReady:asphaltFinish.ready,
+      concreteColor:concreteFinish.color,concreteFields:concreteFinish.fields,concreteReady:concreteFinish.ready
     })
     if(street){
       shader.uniforms.roadWear={value:wear}
@@ -726,10 +757,10 @@ function finishPaving(m,street){
       `+shader.fragmentShader
     }
     shader.fragmentShader=rainRipples+`
-      uniform bool fineDetail;
+      uniform bool fineDetail,asphaltReady,concreteReady;
       uniform float film,mirrorValid,mirrorY,jetPower;
       uniform vec3 cloudLight;
-      uniform sampler2D pavingImage,pavingGrain;
+      uniform sampler2D pavingImage,pavingGrain,asphaltColor,asphaltFields,concreteColor,concreteFields;
       uniform mat4 mirrorVP;
     `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -754,6 +785,16 @@ function finishPaving(m,street){
         float chips=smoothstep(.78,.98,grit.r);
         diffuseColor.rgb*=.91+dot(grit-.5,vec4(.49,.29,.17,.14))+.29*chips+.23*(patchNoise.b-.5);
         diffuseColor.rgb+=vec3(.012,.003,-.006)*(patchNoise.a-.5);
+        // Blend Poly Haven CC0 Asphalt 02 scanned PBR + curb AO grime mask
+        if(asphaltReady){
+          vec2 aUv=pavement.xz*.36;
+          vec3 aDiff=texture2D(asphaltColor,aUv).rgb;
+          vec3 aPack=texture2D(asphaltFields,aUv).rgb;
+          float aFade=1.-smoothstep(.045,.28,length(fwidth(pavement.xz)));
+          float grimeAO=mix(.74,1.,smoothstep(.05,.65,lane.y-lane.x));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,aDiff*1.12,.68)*grimeAO,aFade);
+          roughnessFactor=mix(roughnessFactor,clamp(aPack.b*.95,.42,.96),aFade*.72);
+        }
         vec2 metre=profile.xz;
         vec2 px=max(fwidth(metre),vec2(.002));
         vec3 wear=texture2D(roadWear,(metre+vec2(0.,works.x)+.016*(grit.gb-.5))/vec2(16.,32.)+.5).rgb;
@@ -801,6 +842,16 @@ function finishPaving(m,street){
         }
       `:`
         diffuseColor.rgb*=1.+level*(.085*(grit.r-.5)+.12*(patchNoise.a-.5));
+        // Blend Poly Haven CC0 concrete_floor_worn_001 scanned PBR + subtle weathering AO
+        if(concreteReady){
+          vec2 cUv=pavement.xz*.24;
+          vec3 cDiff=texture2D(concreteColor,cUv).rgb;
+          vec3 cPack=texture2D(concreteFields,cUv).rgb;
+          float cFade=1.-smoothstep(.045,.30,length(fwidth(pavement.xz)));
+          float cAO=mix(.84,1.,smoothstep(.15,.78,patchNoise.b));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,diffuseColor.rgb*(cDiff/vec3(.42)),.58)*cAO,cFade);
+          roughnessFactor=mix(roughnessFactor,clamp(cPack.b*.94,.38,.94),cFade*.62);
+        }
       `}
       vec2 ripple=grit.gb-.5;
       float depressions=patchNoise.a*.38+patchNoise.b*.33+grit.a*.22+grit.g*.07;
