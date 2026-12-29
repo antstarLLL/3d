@@ -292,7 +292,7 @@ function project(){
       p.style.setProperty('--stem',stem+'px')
       p.classList.toggle('side',side)
       p.style.transform=side?'translate(0,-50%) translate('+Math.round(x+stem)+'px,'+Math.round(y)+'px)':
-        'translate(-50%,-100%) translate('+Math.round(x)+'px,'+Math.round(y-stem)+'px)' 
+        'translate(-50%,-100%) translate('+Math.round(x)+'px,'+Math.round(y-stem)+'px)'
       drawn.push([x,y])
     }
   }

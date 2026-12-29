@@ -43,8 +43,8 @@ namespace CampusRender {
         vec3 backPane=texture2D(facadeMap,uvMirror+offset,1.1+haze).rgb;
         surroundings=mix(surroundings,backPane,.15*closeWeight);
       }
-      glassReturn=mix(glassReturn,surroundings*vec3(.83,.94,1.),weight*.94);
-      float faceReturn=.25+.061*r;
+      glassReturn=mix(glassReturn,surroundings*vec3(.83,.94,1.),weight*.95);
+      float faceReturn=.34+.085*r;
       shine=mix(shine,mix(faceReturn,.965,pow(oblique,4.)),weight);
     }
   `
@@ -253,7 +253,7 @@ namespace CampusRender {
     float cloud=smoothstep(.45,.78,dot(skyNoise.abg,vec3(.5,.33,.17)));
     vec3 glassReturn=mix(land,mix(skyReturn,glassRim,.49*cloud),above);
     float border=.56+.44*smoothstep(.0,.083,min(edge.x,edge.y));
-    vec3 interior=vec3(.019,.026,.031)*glassRim;
+    vec3 interior=vec3(.011,.016,.022)*glassRim;
     // The fixture colour and blinds stay attached to their room in every camera.
     vec3 lamp=ROOM_LIGHT;
     float room=fract(r*17.37);
@@ -294,9 +294,9 @@ namespace CampusRender {
       lamp*=attenuation;
       interior*=attenuation;
     }
-    float shine=.13+.07*r+.63*pow(oblique,2.7);
+    float shine=.18+.09*r+.72*pow(oblique,2.35);
     // FACADE_REFLECTION
-    outgoingLight=(outgoingLight-totalEmissiveRadiance)*.52+
+    outgoingLight=(outgoingLight-totalEmissiveRadiance)*.38+
       mix(interior+lamp,glassReturn,shine)*border;
     // CASEMENT
     #include <opaque_fragment>`
