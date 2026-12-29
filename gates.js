@@ -38,13 +38,25 @@ function gateApron(x,z){
     return d> -15&&d<g.depth&&abs(u*cos(g.a)-v*sin(g.a))<g.span
   })
 }
+// The southern road is crowned above the hillside at the second entrance.
+// Sample its actual deck at the outside edge of the sloping stone apron.
+function southApproach(x,z){
+  const g=campusGates[4],dx=x-g.x,dz=z-g.z
+  const u=dx*cos(g.a)-dz*sin(g.a),v=dx*sin(g.a)+dz*cos(g.a)
+  const y=ground(x,z)
+  if(abs(u)>=9.8||v<2||v>12.801)return y
+  const [a,b]=gateXZ(g,u,12.8),[l,r]=gateXZ(g,u,2)
+  const end=roadFloor(a,b,ground(a,b))-.1
+  const grade=mix(ground(l,r),end,(v-2)/10.8)
+  return mix(grade,y,smooth(5.6,9.8,abs(u)))
+}
 function gatePaths(){
   const [north,east,west,one,two]=campusGates
   const line=(g,pts,w,road=false)=>path(pts.map(p=>gateXZ(g,...p)),w,road)
   line(north,[[0,-19],[0,-13],[0,-8]],22)
   line(west,[[0,-53],[0,0],[0,15]],22)
-  line(one,[[0,-19],[0,0],[0,7]],15)
-  line(two,[[0,-12],[0,0],[0,12]],12)
+  // The middle booth divides the walking apron into two entrances.
+  for(const s of sides)line(one,[[s*3.12,-19],[s*3.12,0],[s*3.12,7]],4.1)
   // Use the outer sidewalk as the common reference for the southern
   // carriageway. The inside sidewalk and both gates meet its north kerb.
   const edge=southernFootway.filter(([x,z])=>x>=-1482&&x<=1440&&z< -600)
@@ -53,6 +65,10 @@ function gatePaths(){
     const r=6.2/hypot(c-a,d-b)
     return [x+(d-b)*r,z-(c-a)*r]
   }),14,true)
+  pave([-12,-9,-6,-3,0,2,5,8,10,11.5,12.8].map(v=>{
+    const [x,z]=gateXZ(two,0,v)
+    return V(x,0,z)
+  }),12,false,southApproach)
   path([[588,-1062],[648,-849],[819,-243],[829,-207],[1004,413],[1054,610]],15,true)
   // The outside road passes beyond the split entrance, not through it.
   path([[-1304,-551],gateXZ(east,-86,42),gateXZ(east,0,42),gateXZ(east,86,42),
@@ -64,7 +80,7 @@ function gatePaths(){
     line(east,[[x,5.97],[x,9],[s*14,13],[s*23,18],[s*26,26],[s*27,43]],5.92,true)
   }
   line(east,[[0,16.5],[0,25],[0,34]],14)
-  line(east,[[1.45,6],[1.45,12],[1.45,16.5]],4.8)
+  line(east,[[1.95,6],[1.95,12],[1.95,19]],4.8)
 }
 const gatePane=pane.clone()
 function gateGlass(x,y,z,w,h){
@@ -125,20 +141,22 @@ function sideGates(){
   for(const g of campusGates.slice(2))frame(g.x,g.z,g.a,()=>{
     const west=g.key==='west',one=g.key==='south-1'
     const base=x=>ground(...world(x,0))+.12
-    const span=west?12:one?8.4:9.4
     for(const s of sides){
+      const span=west?(s>0?10:12):one?8.4:9.4
       const x=s*span
       // Match the ground at both edges instead of levelling the hillside.
       for(let j=0;j<5;j++){
-        const u=x+s*(west?3.64:4.81),v=14-j*7.76
+        const u=x+s*(west?15.5:4.81),v=14-j*7.76
         tree(u,v,7.4+1.6*cos(j),j===1?'pine':'elm',ground(...world(u,v)))
       }
       if(one||west||s<0)gateBooth(x,0,west?3.9:2.75,west?3.15:2.42,base(x))
       gatePost(x-s*2.7,base(x-s*2.7),0,.84,2.73)
       foldingGate(x-s*3.89,base(x-s*3.89),0,1.32,6)
-      const start=west?1.95:(one||s<0?1.32:-2.3)
-      mark(x+s*(start+7.875),0,15.75,.59)
-      for(let k=0;k<7;k++){
+      // The west gate has a separate vehicle lane outside the south booth.
+      const start=west?(s>0?14.5:1.95):(one||s<0?1.32:-2.3)
+      const panels=west?(s>0?3:4):7
+      mark(x+s*(start+panels*1.125),0,panels*2.25,.59)
+      for(let k=0;k<panels;k++){
         const u=x+s*(start+1.125+k*2.25)
         box(0x995638,u,base(u)+.43,0,2.31,1.47,.59,0,masonry)
         box(coping,u,base(u)+1.21,0,2.33,.14,.71)

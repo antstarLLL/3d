@@ -40,16 +40,20 @@ sun.castShadow=true
 const shadow=sun.shadow
 shadow.mapSize.setScalar(min(renderer.capabilities.maxTextureSize,innerWidth<720?1024:2048))
 const sunDir=V(-.86,1,.61)
-let shadowX=0,shadowZ=0,shadowSize=0
-function shadows(x,z,size){
-  shadowX=x;shadowZ=z;shadowSize=size
+let shadowX=0,shadowZ=0,shadowSize=0,shadowY=null
+function shadows(x,z,size,y=null){
+  shadowX=x;shadowZ=z;shadowSize=size;shadowY=y
   // Bias in texel units so contact is not lost at a close inspection distance.
   const texel=2*size/shadow.mapSize.x
-  shadow.bias=-clamp((.092+texel*.83)/max(.52,sunDir.y),.16,.62)/3999.5
-  shadow.normalBias=clamp(texel*.54,.04,.35)
+  // A close-up is centred on the actual storey. A campus-scale bias here
+  // would detach the shadows of shallow sills and glazing bars.
+  const close=y!==null
+  const offset=close?.021+texel*1.04:.092+texel*.83
+  shadow.bias=-clamp(offset/max(.52,sunDir.y),close?.025:.16,.62)/3999.5
+  shadow.normalBias=clamp(texel*.54,close?.015:.04,.35)
   Object.assign(shadow.camera,{left:-size,right:size,top:size,bottom:-size,near:.5,far:4000})
   shadow.camera.updateProjectionMatrix()
-  sun.target.position.set(x,0,z)
+  sun.target.position.set(x,y??0,z)
   sun.position.copy(sun.target.position).addScaledVector(sunDir,1050)
   renderer.shadowMap.needsUpdate=true
 }
@@ -75,6 +79,7 @@ const cloudProjection=`
 `
 const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,uniforms:skyUniform,
+  extensions:{derivatives:true},
   vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`
   varying vec3 v;
@@ -83,7 +88,48 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
   uniform bool fineDetail;
   uniform sampler2D weather;
   ${cloudProjection}
-  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  vec3 starRandom(vec2 cell){
+    vec3 q=fract(cell.xyx*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yxz+33.33);
+    return fract((q.xxy+q.yzz)*q.zyx);
+  }
+  vec3 starLayer(vec2 grid,float threshold,float size,float intensity){
+    // Broaden each point by its pixel footprint and preserve its energy as the render scale changes.
+    vec2 dx=dFdx(grid),dy=dFdy(grid);
+    float pixelArea=dot(dx,dx)+dot(dy,dy);
+    vec2 tile=floor(grid),local=fract(grid);
+    vec3 seed=starRandom(tile);
+    if(seed.z<threshold)return vec3(0.);
+    vec3 appearance=starRandom(tile.yx+vec2(49.3,217.1));
+    float brightness=pow(appearance.x,4.);
+    vec2 offset=local-mix(vec2(.26),vec2(.74),seed.xy);
+    float distance2=dot(offset,offset);
+    float radius=size*mix(.69,1.24,brightness);
+    float spread=radius*radius+.19*pixelArea;
+    float core=radius*radius/spread*exp2(-distance2/spread);
+    float halo=.13*brightness*exp2(-distance2/(3.*spread));
+    float edge=.5-max(abs(local.x-.5),abs(local.y-.5));
+    float resolved=1.-smoothstep(.1,.55,pixelArea);
+    vec3 tint=mix(vec3(.68,.81,1.),vec3(1.,.87,.68),smoothstep(.09,.92,appearance.y));
+    return tint*(core+halo)*smoothstep(0.,.06,edge)*resolved*intensity*mix(.075,1.,brightness);
+  }
+  vec3 starSky(vec3 d,float h){
+    // Stereographic projection keeps the visible hemisphere continuous, including the zenith.
+    vec2 skyPoint=d.xz/(1.+h);
+    float latitude=dot(d,vec3(.228,.748,.624));
+    vec4 dust=texture2D(weather,skyPoint*vec2(.53,.41)+vec2(.37,.23));
+    float band=exp2(-86.*latitude*latitude);
+    float ridge=latitude+.12*(dust.a-.5);
+    float lane=ridge+.025+.10*(dust.b-.5);
+    float galactic=exp2(-205.*ridge*ridge)*(1.-.57*exp2(-1150.*lane*lane));
+    float flecks=smoothstep(.27,.76,.71*dust.b+.29*dust.g);
+    vec3 glow=vec3(.34,.43,.62)*(.017*band+.044*galactic*flecks);
+    vec3 field=starLayer(skyPoint*246.,.948-.067*band*flecks,.103,.67);
+    vec2 brightGrid=mat2(.8,.6,-.6,.8)*skyPoint*99.+vec2(23.7,57.2);
+    field+=starLayer(brightGrid,.987,.104,1.27);
+    float air=smoothstep(.003,.061,h)*mix(.52,1.,smoothstep(.024,.33,h));
+    return field*air+glow*air*air;
+  }
   // The four channels contain seamless noise sampled at different scales.
   // Project two layers onto the sky and sample toward the sun to shade the
   // denser cloud banks. The same world rays are used in planar reflections.
@@ -133,8 +179,10 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
     float glare=.5*exp(-radial*11.)+1.36*exp(-radial*41.);
     float disc=1.-smoothstep(.005,.008,radial);
     s+=sunColor*(glare+disc*8.)*(1.-.85*cover)*smoothstep(-.018,.027,d.y);
-    vec2 q=d.xz*775./(1.+h);
-    s+=stars*(1.-cover)*.56*smoothstep(.994,1.,hash(floor(q)))*(1.-smoothstep(.0,.52,length(fract(q)-.5)))*smoothstep(.04,.28,h);
+    if(stars>.0001){
+      float starlight=pow(stars,.46)*pow(1.-storm,1.8)*(1.-cover)*(1.-.68*veil);
+      s+=starSky(d,h)*starlight;
+    }
     gl_FragColor=vec4(s,1.);
     #include <colorspace_fragment>
   }`
@@ -256,10 +304,10 @@ function finish(){
   roadWorks=null
   polyPos.length=polyColors.length=roadPos.length=roadColors.length=roadProfile.length=0
 }
-function sign(str,x,y,z,w,h,color='#3c3933',font='serif'){
-  const map=texture(2048,256,(c,W,H)=>{
+function sign(str,x,y,z,w,h,color='#3c3933',font='serif',resolution=2048){
+  const map=texture(resolution,resolution/8,(c,W,H)=>{
     c.fillStyle=color;c.textAlign='center';c.textBaseline='middle'
-    c.font='bold 194px "STKaiti","KaiTi","AR PL UKai CN","Noto Serif CJK SC",'+font
+    c.font='bold '+H*.758+'px "STKaiti","KaiTi","AR PL UKai CN","Noto Serif CJK SC",'+font
     Array.from(str).forEach((s,i)=>c.fillText(s,W*(i+.5)/str.length,H*.5))
   })
   const lettering=new T.MeshLambertMaterial({map,transparent:true,alphaTest:.2})
@@ -304,7 +352,7 @@ function gradeCurve(a,b,c,d,t){
 }
 function ground(x,z){
   if(abs(x)<=86&&z>=-27&&z<=108||abs(x)<=47&&z>108&&z<=224){
-    return -11*clamp((z-43)/46)-9*clamp((z-108)/50)-9*clamp((z-172)/50)
+    return mingyuanSteps.height(z)
   }
   const u=clamp(x/terrainStep+terrainSize/2,0,terrainSize)
   const v=clamp(z/terrainStep+terrainSize/2,0,terrainSize)
@@ -331,7 +379,10 @@ function land(){
     const x=step*(i-n/2),z=step*(j-n/2),y=ground(x,z)
     const col=rgb(0x627c41).lerp(rgb(0xa9a368),.30+.14*cos(x*.061+z*.021)+.11*sin(z*.09)+range(-.05,.06))
     col.lerp(rgb(0x618555),smooth(400,1160,hypot(x,z))*.89)
-    p.push(abs(x)===40&&z>=40&&z<=88?x*1.122:x,(abs(x)<=40&&z>=40&&z<=88?-11.36:y)-.25,z);colors.push(col.r,col.g,col.b)
+    // Cut below the sunken court and keep the coarse ground mesh under the rests.
+    const bed=abs(x)<=32&&z>=40&&z<=88?-11.36:
+      (abs(x)<=56&&z>=40&&z<=88||abs(x)<=24&&z>=104&&z<=224)?y-.32:y
+    p.push(x,bed-.25,z);colors.push(col.r,col.g,col.b)
     const a=j*(n+1)+i
     if(i<n&&j<n)ix.push(a,a+n+1,a+1,a+1,a+n+1,a+n+2)
   }
@@ -529,7 +580,7 @@ function stoneBand(color,a,b,c,d,u,v,start,end){
   }
   pavementUV.push(u,start,u,end,v,start,v,start,u,end,v,end)
 }
-function pave(pts,w,road){
+function pave(pts,w,road,surface=ground){
   paths.push({pts,w,road})
   const half=w/2
   // Keep paint, verge and kerb on one cross section. A small camber drains
@@ -538,8 +589,8 @@ function pave(pts,w,road){
   for(let i=0;i<pts.length;i++){
     const p=pts[i],b=pts[max(0,i-1)],e=pts[min(i+1,pts.length-1)]
     const a=Math.atan2(e.x-b.x,e.z-b.z),nx=cos(a),nz=-sin(a)
-    p.y=ground(p.x,p.z)
-    const side=h=>ground(p.x+nx*h,p.z+nz*h)
+    p.y=surface(p.x,p.z)
+    const side=h=>surface(p.x+nx*h,p.z+nz*h)
     const cross=clamp((side(half)-side(-half))/w,-.032,.032)
     const deck=(u,y=0)=>[p.x+nx*u,p.y+.12+cross*u-.009*abs(u)+y,p.z+nz*u]
     if(!road){

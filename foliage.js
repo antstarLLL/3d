@@ -319,7 +319,8 @@ const campusPlants=(()=>{
   }
   function tree(x,z,h,type='elm',y=ground(x,z),detail=true){
     const tileWorld=world(x,z)
-    if(roadFloor(...tileWorld)>-Infinity||yunshan.open(...tileWorld))return
+    if(museum.reserved(...tileWorld)||weatherStation.reserved(...tileWorld)||qinghe.reserved(...tileWorld))return
+    if(type!=='sweetgum'&&zehuTrail.reserved(...tileWorld)||qiuWalk.reserved(...tileWorld)||observatory.reserved(...tileWorld)||roadFloor(...tileWorld)>-Infinity||yunshan.open(...tileWorld))return
     activeTreeTile=[Math.floor(tileWorld[0]/180),Math.floor(tileWorld[1]/180)];
     const pine=type==='pine',willow=type==='willow',cherry=type==='cherry';
     const kind=pine?'pine':cherry?'cherry':willow?'willow':'elm';

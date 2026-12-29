@@ -1,9 +1,9 @@
 const tree=plantTree,hedge=plantHedge
-function pot(x,y,z){
-  part('cone',0xc98c5a,x,y+.71,z,1.02,1.41,1.02)
-  post(plaster,x,y+1.34,z,1.1,.26)
-  part('crown',0x588845,x,y+1.79,z,1.42,.82,1.42)
-  for(let i=0;i<11;i++)part('ball',pick([0xe14563,0xf87893,0xffbbab]),x+sin(i*4),y+2.06+rand()*.32,z+cos(i*4),.44,.4,.42)
+function pot(x,y,z,k=1){
+  part('cone',0xc98c5a,x,y+.71*k,z,1.02*k,1.41*k,1.02*k)
+  post(plaster,x,y+1.34*k,z,1.1*k,.26*k)
+  part('crown',0x588845,x,y+1.79*k,z,1.42*k,.82*k,1.42*k)
+  for(let i=0;i<11;i++)part('ball',pick([0xe14563,0xf87893,0xffbbab]),x+sin(i*4)*k,y+(2.06+rand()*.32)*k,z+cos(i*4)*k,.44*k,.4*k,.42*k)
 }
 // Baked-looking pools use the same night dimmer as the campus accents.
 // Instanced planes add no lights, shadow maps, or render passes.
@@ -49,22 +49,23 @@ function lamp(x,y,z){
 const pedestrianSections=new Map(),pedestrianMeshes=[]
 const pedestrianMaterial=landscapeLighting(new T.MeshLambertMaterial({vertexColors:true}))
 function pedestrian(x,y,z,a,pose='standing',route=null){
-  const reading=pose==='reading',moving=pose==='walking'
+  const reading=pose==='reading',moving=pose==='walking',stairs=pose==='stairs'
   frame(x,z,a,()=>{
     // Keep these three global RNG draws in their original order: planting and
     // the rest of the campus depend on the shared random sequence.
-    const pants=pick([0x2b4761,0x383748,0x272637]),top=pick([0xffebc6,0x24608e,0x9a3b34,0xeeeadd,0x305755,0xe09840]),bag=rand()<.55
-    const shirt=route?.shirt??top
+    const denim=pick([0x2b4761,0x383748,0x272637]),top=pick([0xffebc6,0x24608e,0x9a3b34,0xeeeadd,0x305755,0xe09840]),carry=rand()<.55
+    const actor=route?.path,shirt=route?.shirt??top,pants=route?.pants??denim,bag=route?.bag??carry
     let seed=(Math.imul(Math.round(ox*100),73856093)^Math.imul(Math.round(oz*100),19349663)^Math.round(a*10000))>>>0
     const local=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-    const height=reading?1:.94+local()*.12,width=.91+local()*.18,stride=moving?0:.08+local()*.19
+    const height=reading?1:.94+local()*.12,width=.91+local()*.18,stride=moving?0:stairs?route.stride:.08+local()*.19
     const skin=[0xe7a87e,0xc99068,0xf1c3a0,0xb67a53][floor(local()*4)]
-    const hair=[0x29282a,0x40332d,0x504139][floor(local()*3)],longHair=local()<.27,shortSleeves=local()<.45
+    const hair=[0x29282a,0x40332d,0x504139][floor(local()*3)],longHair=route?.ponytail??(local()<.27),shortSleeves=local()<.45
+    if(actor)route.width=width
     const key=moving?Symbol():floor(ox/32)+','+floor(oz/32)
     let section=pedestrianSections.get(key)
     if(!section){section={positions:[],colors:[],indices:[]};pedestrianSections.set(key,section)}
     const {positions,colors,indices}=section
-    const close=reading||moving||pose==='chatting'
+    const close=reading||moving||pose==='chatting'||stairs&&route.detail
     if(moving){section.joints=[];section.route=route}
     function joint(name,side=0){
       if(moving)section.joints.push({start:positions.length/3,name,side})
@@ -122,6 +123,12 @@ function pedestrian(x,y,z,a,pose='standing',route=null){
     for(const s of [-1,1]){
       const hip=[s*.095,moving?.912:.87,0],knee=reading?[s*.125,.875,.425]:[s*.11,.49,moving?0:s*stride*.45+.035]
       const ankle=reading?[s*.14,.455,.47+s*.048]:[s*.115,.105,s*stride]
+      if(stairs){
+        const lift=-s*cos(a)*route.rise/(2*height)
+        ankle[1]+=lift
+        knee[1]+=lift*.63
+        knee[2]+=max(0,lift)*1.55
+      }
       joint('thigh',s)
       limb(pants,hip,knee,close?.097:.085,close?.078:.066)
       joint('shin',s)
@@ -204,8 +211,18 @@ function pedestrian(x,y,z,a,pose='standing',route=null){
         for(let i=1;i<cord.length;i++)limb(0xe8d7b4,cord[i-1],cord[i],.004,.004)
         limb(trim,[s*.096,1.06,.119],[s*.153,.956,.103],.007,.008)
       }
+      if(actor){
+        if(route.jacket){
+          limb(0xb6ac97,[0,.876,.147],[0,1.39,.139],.005,.005)
+          rings(trim,[[0,1.39,-.04,.16,.125],[0,1.452,-.066,.13,.099],[0,1.47,-.08,.108,.077]])
+        }else{
+          rings(trim,[[0,1.219,.018,.194,.145],[0,1.273,.014,.206,.147]])
+          rings(0xf6e8cd,[[0,1.274,.014,.207,.148],[0,1.285,.013,.208,.148]])
+        }
+      }
     }else rings(shirt,[[0,.84,0,.155,.115],[0,1.02,0,.166,.12],[0,1.34,0,.225,.13],[0,1.405,0,.155,.105]])
     rings(skin,[[0,1.39,0,.058,.06],[0,1.48,0,.061,.063]],6)
+    if(actor)joint('head')
     // Adult head is about one eighth of body height; the face points +z.
     if(close){
       rings(skin,[[0,1.467,.044,.034,.049],[0,1.49,.026,.065,.078],[0,1.541,.006,.086,.105],
@@ -220,20 +237,40 @@ function pedestrian(x,y,z,a,pose='standing',route=null){
       rings(skin,[[0,1.465,.01,.06,.067],[0,1.51,.014,.095,.085],[0,1.64,0,.104,.093],[0,1.70,-.008,.079,.078]],8)
       rings(hair,[[0,1.635,-.018,.108,.088],[0,1.72,-.012,.094,.081],[0,1.75,-.014,.042,.041]],8)
     }
-    if(longHair)rings(hair,[[0,1.43,-.071,.104,.045],[0,1.63,-.066,.111,.054]],6)
+    if(longHair){
+      rings(hair,[[0,1.43,-.071,.104,.045],[0,1.63,-.066,.111,.054]],6)
+      if(actor){
+        rings(hair,[[0,1.354,-.204,.026,.016],[0,1.441,-.197,.052,.033],[0,1.545,-.17,.042,.046],[0,1.61,-.103,.046,.031]])
+        rings(0xc69f69,[[0,1.544,-.171,.044,.047],[0,1.56,-.163,.044,.046]])
+      }
+    }
     if(close){
       for(const s of [-1,1]){
         rings(skin,[[s*.098,1.535,0,.014,.019],[s*.1,1.59,0,.016,.019]],6)
         limb(hair,[s*.016,1.599,.107],[s*.055,1.596,.086],.004,.003)
         limb(0x30211b,[s*.021,1.578,.105],[s*.052,1.58,.086],.004,.003)
         rings(0x422e21,[[s*.035,1.572,.098,.006,.004],[s*.035,1.582,.098,.007,.005]])
+        if(actor&&route.glasses){
+          for(let i=0;i<12;i++){
+            const point=a=>[s*(.038+.031*cos(a)),1.58+.022*sin(a),.119-.011*cos(a)]
+            limb(0x423832,point(i*PI/6),point((i+1)*PI/6),.002,.002)
+          }
+          limb(0x423832,[0,1.584,.13],[s*.009,1.584,.13],.002,.002)
+          limb(0x423832,[s*.069,1.58,.108],[s*.101,1.583,0],.002,.002)
+        }
       }
       rings(skin,[[0,1.538,.106,.014,.013],[0,1.548,.113,.012,.015],[0,1.595,.103,.008,.009]],8)
       rings(0x874e44,[[0,1.512,.107,.018,.005],[0,1.519,.107,.021,.005]],6)
     }
     if(bag&&!reading){
-      const bagColor=[pants,0x636b59,0x7e5947][floor(local()*3)]
+      if(actor)joint('pack')
+      const bagColor=route?.pack??[pants,0x636b59,0x7e5947][floor(local()*3)]
       rings(bagColor,[[0,.98,-.19,.12,.065],[0,1.29,-.19,.145,.085],[0,1.35,-.17,.105,.065]])
+      if(actor){
+        rings(rgb(bagColor).multiplyScalar(.69),[[0,.99,-.24,.104,.044],[0,1.13,-.25,.11,.05],[0,1.16,-.24,.105,.045]])
+        limb(0xac9c83,[-.081,1.13,-.279],[.081,1.13,-.279],.005,.005)
+        limb(0xf3cc83,[.075,1.13,-.286],[.075,1.096,-.294],.006,.005)
+      }
       for(const s of [-1,1]){
         if(moving){
           limb(bagColor,[s*.125,1.318,-.181],[s*.144,1.418,.016],.033,.025)
@@ -253,6 +290,7 @@ function finishPedestrians(){
     g.setAttribute('position',new T.Float32BufferAttribute(section.positions,3))
     g.setAttribute('color',new T.Float32BufferAttribute(section.colors,3))
     g.computeVertexNormals();g.computeBoundingSphere()
+    if(section.route?.path){campusLife.bind(g,section);continue}
     const mesh=new T.Mesh(g,pedestrianMaterial)
     if(section.joints){
       libraryWalkers.add(mesh,section.joints,section.route)
@@ -271,14 +309,17 @@ function updatePedestrianLOD(eye){
     mesh.visible=eye.distanceToSquared(bounds.center)<(270+bounds.radius)**2
   }
 }
+const zehuLower=-23.74
 const waterClock={value:0},waterTint={value:rgb(0x4daaa4)}
 const lakeMaterial=new T.ShaderMaterial({
   uniforms:{t:waterClock,tint:waterTint,fogColor:{value:scene.fog.color},density:{value:scene.fog.density}},
   side:T.DoubleSide
 })
 function gazebo(x,z,r=7){
-  const y=-23.56
-  mark(x,z,r*1.7,r*1.7)
+  const y=ground(x,z)+.44
+  // The lakeside path curves around the circular plinth close to its rim.
+  const radius=r+.81
+  footprints.push({x,z,radius,w:2*radius,d:2*radius,a:0})
   disc(0x999083,x,y,z,r+.69,1.04)
   disc(0xd9c7a8,x,y+.402,z,r+.81,.241)
   disc(0x877869,x,y+.228,z,r+.73,.112)
@@ -360,7 +401,8 @@ function gazebo(x,z,r=7){
   part('spire',0xf2bb68,x,y+15.22,z,.14,.65,.14)
 }
 function zehu(){
-  for(let i=1;i<=4;i++)basin('泽湖'+i,-23.74,lakeMaterial)
+  basin('泽湖1',zehuTrail.upper,openWater(zehuTrail.upper))
+  for(let i=2;i<=4;i++)basin('泽湖'+i,zehuLower,lakeMaterial)
   basin('楠湖',.18,eastWaterMaterial())
   gazebo(403,404);gazebo(449,347,5.6)
   const bridgeZ=454
@@ -384,11 +426,11 @@ function zehu(){
     }
   }
   for(let j=0;j<8;j++){
-    const x=range(351,389),z=range(338,371)
-    part('crown',ivory,x,-23.33,z,1,.58,.68)
-    post(ivory,x+.69,-22.68,z,.17,1.41)
-    part('ball',ivory,x+.89,-22.02,z,.39,.29,.26)
-    box(0xd57e28,x+1.24,-22.04,z,.36,.14,.19)
+    const x=range(351,389),z=range(338,371),h=zehuTrail.upper
+    part('crown',ivory,x,h+.41,z,1,.58,.68)
+    post(ivory,x+.69,h+1.06,z,.17,1.41)
+    part('ball',ivory,x+.89,h+1.72,z,.39,.29,.26)
+    box(0xd57e28,x+1.24,h+1.7,z,.36,.14,.19)
   }
 }
 function nearWater(x,z){return lakeOutlines.some(b=>inOutline(x,z,b))}
@@ -416,6 +458,7 @@ function inBlock(x,z,r=1){
   return mapSolids.some(b=>inOutline(x,z,b,r>1?r:0))||footprints.some(b=>{
     const a=x-b.x,v=z-b.z
     if(abs(a)>b.w+b.d+r||abs(v)>b.w+b.d+r)return false
+    if(b.radius)return a*a+v*v<(b.radius+r)**2
     const u=a*cos(b.a)-v*sin(b.a),d=abs(v*cos(b.a)+a*sin(b.a))
     // The street beside the curved track is outside its rectangular bounds.
     if(b.track&&r<=1){
@@ -439,7 +482,7 @@ function avenueLights(){
       const a=pts[i-1],b=pts[i+1],p=pts[i]
       const angle=Math.atan2(b.x-a.x,b.z-a.z)+(i%2?PI:0)
       const x=p.x+cos(angle)*(w/2+1.1),z=p.z-sin(angle)*(w/2+1.1)
-      if(occupied.has(key(x,z))||roadFloor(x,z)>-Infinity||nearWater(x,z)||insideSports(x,z)||inBlock(x,z,2)||gymApproach(x,z))continue
+      if(occupied.has(key(x,z))||qiuWalk.reserved(x,z)||qinghe.reserved(x,z)||roadFloor(x,z)>-Infinity||nearWater(x,z)||insideSports(x,z)||inBlock(x,z,2)||gymApproach(x,z))continue
       if(gateApron(x,z)||onLibrarySquare(x,z)||abs(x)<105&&z>-36&&z<455||hypot(x+1058,z+107)<65)continue
       const y=ground(x,z)
       reserve(x,z)
@@ -456,9 +499,21 @@ function avenueLights(){
   }
 }
 function planting(){
-  // Small groups of flowering trees frame the walk to the terraces.
+  // Keep both flights and the widened landing clear of trunks and low foliage.
   for(const s of sides){
-    for(let j=0;j<11;j++)tree(s*(49+4*sin(j*.56)),113+9*j,range(8,10),j%4?'elm':'cherry')
+    for(let j=0;j<11;j++)tree(s*(35+3*sin(j*.56)),114+9*j,range(10,14),j%4?'elm':'cherry')
+    for(const [start,end,edge] of [[43,89,56],[108,158,20],[172,222,20]]){
+      for(let j=0;j<7;j++){
+        const z=mix(start+3,end-3,j/6)
+        tree(s*(edge+4+sin(j*2)),z,11+1.8*sin(j*4),j%3?'elm':'pine')
+        tree(s*(edge+10+cos(j)),z+1.2,13+2*sin(z),j%3?'pine':'elm')
+      }
+      for(let z=start+1.5;z<end-1;z+=1.15){
+        const x=s*(edge+1.58),y=soilHeight(x,z)
+        campusPlants.shrub(x,y+.77,z,.84,rgb(sin(z*.45)>.27?0x698345:0x465f34))
+        campusPlants.shrub(x+s*1.2,y+.92,z+.25,1.22,rgb(0x3d5836))
+      }
+    }
     for(let j=0;j<23;j++){
       const z=48+3.1*j,x=105+8*sin(.1*z)
       for(let k=0;k<3;k++)hedge(s*(x+k*1.38),ground(x,z),z,2.2)
@@ -466,14 +521,12 @@ function planting(){
   }
   for(const s of sides){
     for(let j=0;j<11;j++){
-      const z=104+j*11.4
-      tree(s*39,z,range(8,12.4),j%4===0?'cherry':'elm')
-      if(j%2===0)lamp(s*33,ground(33,z),z)
+      const z=111+j*10.55
+      tree(s*43,z,range(9,13.4),j%4===0?'cherry':'elm')
     }
     for(let j=0;j<11;j++){
       const z=12+j*8.36
-      tree(s*91,z,range(8,14),j%4<2?'cherry':'elm')
-      if(j%2===0)lamp(s*84.3,ground(84,z),z)
+      tree(s*(z<44?91:73),z,range(8,14),j%4<2?'cherry':'elm')
     }
     for(let i=0;i<50;i++){
       const z=45+i*1.22,x=s*(90+9*sin(i*.072))
@@ -522,13 +575,23 @@ function planting(){
     if(inBlock(x,z,3)||avoid.has(cell(x,z))||x>107&&z<-25&&x<179&&z>-111)continue
     tree(x,z,range(6,14),rand()<.42?'pine':'elm',ground(x,z),false)
   }
+  function student(x,z,turn){
+    x=campusLife.clearLane(x,z)
+    if(z>100.6&&z<104.1)z+=z<102.3?-1.8:1.8
+    const step=mingyuanSteps.stance(z)
+    const detail=abs(x)<3||abs(abs(x)-32)<8
+    if(!step){pedestrian(x,ground(x,z)+(z>224?.12:0),z,turn*TAU,detail?'chatting':'standing');return}
+    const facing=turn<.5?PI:0
+    step.detail=detail
+    pedestrian(x,step.y,step.z-.05*cos(facing),facing,'stairs',step)
+  }
   for(let i=0;i<86;i++){
-    const z=pick([range(31,41),range(94,105),range(111,155),range(222,280)]),x=range(-27,27)
-    pedestrian(x,ground(x,z)+.13,z,rand()*TAU)
+    const z=pick([range(32,37),range(99,105),range(111,155),range(174,278)]),x=range(-17,17)
+    student(x,z,rand())
   }
   for(let i=0;i<40;i++){
-    const z=range(46,86),x=pick(sides)*range(49,81)
-    pedestrian(x,ground(x,z)+.14,z,rand()*TAU)
+    const z=range(46,86),x=pick(sides)*range(36.5,54)
+    student(x,z,rand())
   }
   for(const {x:cx,z:cz,ring} of lakeOutlines){
     for(let j=0;j<ring.length;j+=2){
@@ -536,14 +599,16 @@ function planting(){
       const x=u+sin(a)*6,z=v+cos(a)*6
       if(nearWater(x,z)||abs(z-454)<5||x< -990&&z> -158||inBlock(x,z,2)||insideSports(x,z))continue
       if(j%4===0)tree(x,z,range(6,11),pick(['willow','elm','pine']))
-      hedge(x,ground(x,z),z,1.24)
+      if(!zehuTrail.reserved(x,z))hedge(x,ground(x,z),z,1.24)
       // Preserve the planting sequence after replacing the seven reed posts.
       for(let k=0;k<21;k++)rand()
     }
   }
   shorePlants();avenueLights()
   frame(194,-472,libraryAngle,libraryFurniture)
-  softwareSchool.build()
+  softwareSchool.build();qiuWalk.build()
+  wancui.build();zehuTrail.build()
+  museum.build();weatherStation.build();qinghe.build()
   bakeLamps()
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(bulbs,3))
@@ -551,11 +616,12 @@ function planting(){
 }
 const halos=new T.PointsMaterial({map:glow,size:3.9,depthWrite:false,transparent:true,blending:T.AdditiveBlending,opacity:0})
 function build(){
+  zehuTrail.grade();museum.grade();qinghe.grade()
   routes();finishJunctions();land();districts();zehu();eastDistrict()
   northEntrance();eastGate();sideGates()
-  vergeGrass.indexPaths();roseGarden.build();yunshan.build()
+  qiuWalk.index();vergeGrass.indexPaths();roseGarden.build();yunshan.build()
   planting();siteDetails();lakesideWillow();peachWalk.build();finishPlanting();settleGround()
-  northShuttle.build();softwareSchool.students();finishPedestrians();finish()
+  northShuttle.build();softwareSchool.students();campusLife.build();finishPedestrians();finish()
 }
 
 // A single tapered, wind-shaped willow silhouettes against the low western sky.
@@ -577,7 +643,7 @@ function lakesideWillow(){
       indices.push(j,k,j+1,k,k+1,j+1)
     }
   }
-  const root=V(409,-24.36,387.6),knee=root.clone().add(V(-.48,1.55,.33)),fork=root.clone().add(V(-1.34,3.56,-.24))
+  const root=V(409,ground(409,387.6)-.36,387.6),knee=root.clone().add(V(-.48,1.55,.33)),fork=root.clone().add(V(-1.34,3.56,-.24))
   limb(root,knee,.52,.38,8);limb(knee,fork,.39,.31,8)
   for(let j=0;j<9;j++){
     const a=j*2.4,tip=fork.clone().add(V(cos(a)*2.8-1,1.9+random()*3.6,sin(a)*2.75))

@@ -105,7 +105,7 @@ const gymRoof=new T.MeshStandardMaterial({roughness:.57,metalness:.15})
 const gymTrim=new T.MeshStandardMaterial({roughness:.42,metalness:.38})
 for(const m of [gymBrick,gymTrim,gymRoof])m.userData.castShadow=true
 gymBrick.onBeforeCompile=shader=>{
-  cloudLighting(shader,'realP')
+  cloudLighting(shader,'realP','relief.w')
   shader.uniforms.accentLight=facadeLight
   brickFinish.bind(shader)
   shader.vertexShader='varying vec3 realP;\n'+shader.vertexShader.replace('#include <project_vertex>',`
@@ -123,7 +123,7 @@ gymBrick.onBeforeCompile=shader=>{
       vec2 wallNorm=mat2(.90602,.42322,-.42322,.90602)*worldNorm.xz;
       vec2 wall=vec2(dot(p,vec2(wallNorm.y,-wallNorm.x)),realP.y);
       vec2 tile=wall/vec2(.43,.19);
-      vec3 relief=vec3(0.,0.,1.);
+      vec4 relief=vec4(0.,0.,1.,1.);
       float age=1.;
       // Rain streaks start below the coping. Variation follows the joints
       // and fades before a wall is too far away to resolve individual bricks.

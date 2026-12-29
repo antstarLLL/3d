@@ -137,6 +137,8 @@ const campusWeather=(()=>{
           strength=falloff*smoothstep(.74,2.2,dist)*(.115+.24*drop.w)*amount;
           // Keep the north shelter dry under the roof.
           if(abs(world.x+25.9)<2.88&&abs(world.z-435.98)<1.33&&world.y< -25.83)strength=0.;
+          ${museum.rainMask}
+          ${qinghe.rainMask}
           for(int i=0;i<2;i++){
             vec3 gap=world-covers[i];
             if(gap.y<.11&&gap.y> -2.1&&length(gap.xz)<.54)strength=0.;

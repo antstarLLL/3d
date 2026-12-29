@@ -47,6 +47,8 @@ nav{gap:11px;pointer-events:auto}
 h1{font:700 clamp(37px,3.45vw,58px)/1.38 var(--serif);letter-spacing:.12em;margin:0 10px 0 -2px}
 .heading button{height:35px;width:35px;border:1px solid #ffffffb8;border-radius:50%;background:#142f3424;pointer-events:auto;backdrop-filter:blur(6px)}
 .heading svg.icon{width:18px;height:18px}
+#yardView,#skySpot,#toGarden,#greenSpot{width:auto;border-radius:22px;padding:0 14px;font-size:14px;background:#123e3aab;backdrop-filter:blur(12px)}
+@media(max-width:850px){#yardView,#skySpot,#toGarden,#greenSpot{padding:0 10px;font-size:12px}}
 #story{font-size:15px;line-height:1.75;letter-spacing:.06em;margin:10px 0 24px}
 .commands{gap:12px}
 .commands button,#exitWalk{pointer-events:auto;border:1px solid #ffffff85;border-radius:26px;min-height:46px;padding:0 21px;letter-spacing:.035em;font-weight:500;background:#0e292b54;backdrop-filter:blur(15px);font-size:14px}
@@ -78,7 +80,7 @@ h2{font:700 24px/1.45 var(--serif);letter-spacing:.07em;margin:0}
 #slopes #findLavender,#fieldView{background:#614488;border-color:#ddd3ff;color:white}
 #slopes #findLavender:hover,#fieldView:hover{background:#4e336f}
 #slopes #findLavender svg{stroke:#eee5ff;height:21px}
-@media(max-width:850px){.commands :is(#roseView,#fieldView):not([hidden])~#tour{display:none}}
+@media(max-width:850px){.commands :is(#roseView,#fieldView,#mingSteps):not([hidden])~#tour{display:none}}
 #slopes svg{width:36px;fill:none;stroke:#eed39b;stroke-width:2.2;stroke-linecap:round}
 #grade{position:fixed;bottom:calc(5vh + 56px);right:var(--edge);padding:10px 17px;text-align:right;background:#092929cb;color:white;backdrop-filter:blur(10px);border-radius:17px;pointer-events:none;font-variant-numeric:tabular-nums}
 #grade b{font-size:15px;font-weight:500;color:#ffe1a6}
@@ -215,19 +217,27 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
   #mini{bottom:calc(145px + env(safe-area-inset-bottom))}
 }
 @media(max-height:545px){#mini{bottom:22px}}
+@media(max-width:480px) and (min-height:546px){
+  #info:has(:is(#skySpot,#toGarden,#greenSpot):not([hidden])) ~ #mini{bottom:calc(208px + env(safe-area-inset-bottom))}
+}
 
 :is(#gymEnter,#schoolEnter,#libraryEnter),#indoor{background:#106a64;border-color:#ade7da;color:white}
-:is(#courts,#rooms,#reading){position:fixed;right:var(--edge);bottom:calc(5vh + 59px);background:var(--paper);color:var(--ink);border-radius:25px;padding:4px;display:flex;box-shadow:0 3px 16px #11232242}
-:is(#courts,#rooms,#reading) button{border-radius:22px;padding:9px 15px;font-size:14px}
-:is(#courts,#rooms,#reading) button[aria-pressed=true]{background:var(--pine);color:white}
+:is(#courts,#rooms,#reading,#lakeStops){position:fixed;right:var(--edge);bottom:calc(5vh + 59px);background:var(--paper);color:var(--ink);border-radius:25px;padding:4px;display:flex;box-shadow:0 3px 16px #11232242}
+:is(#courts,#rooms,#reading,#lakeStops) button{border-radius:22px;padding:9px 15px;font-size:14px}
+:is(#courts,#rooms,#reading,#lakeStops) button[aria-pressed=true]{background:var(--pine);color:white}
 @media(max-width:1050px){:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])~#tour{display:none}}
 @media(max-width:540px){
   #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands button{padding:0 8px}
   #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands svg{display:none}
-  :is(#courts,#rooms,#reading) button{padding:9px 11px}
+  :is(#courts,#rooms,#reading,#lakeStops) button{padding:9px 11px}
 }
 @media(max-width:850px){#gymView:not([hidden])~#tour,#indoor:not([hidden])~#tour{display:none}}
 @media(max-width:520px){#info:has(#indoor:not([hidden])) #story{max-width:calc(100vw - 36px)}}
+@media(max-width:850px){
+  #lakeStops{bottom:calc(6vh + 136px);max-width:calc(100vw - 32px)}
+  #lakeStops button{font-size:13px;padding:9px 10px}
+}
+@media(max-height:540px) and (min-width:520px){#lakeStops{bottom:calc(5vh + 59px)}}
 @media(max-width:350px){#reading button{padding:9px 7px}}
 @media(max-width:380px){.mapspot{width:18px;height:18px;font-size:10px}}
 .mapspot > *{pointer-events:none}
@@ -437,3 +447,73 @@ body.photographing #toast{bottom:23%}
 #divider span{display:grid;place-items:center;color:#173e3a;background:#fffbf0;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:40px;height:40px;box-shadow:0 3px 12px #10252550}
 #splitArea:focus-within #divider span{outline:3px solid #ffd697;outline-offset:2px}
 #seasons button,#prints button{transition:transform .15s}
+
+/* Aerial camera */
+#droneEntry{position:absolute;right:461px;top:calc(100% + 9px);height:38px;padding:0 15px;white-space:nowrap;border-radius:24px;font-size:14px;letter-spacing:.04em}
+#droneEntry:hover{background:#fffae9}
+#droneEntry .icon{width:18px}
+body:is(.walking,.flying) #droneEntry,body.flying :is(#info,#tools,#pins),body.flying #walkUI>:not(#stick),
+body:is(.photographing,.scenery) #droneUI{display:none}
+body.flying #vignette{background:linear-gradient(#061e3433,transparent 24%,transparent 73%,#061d3155)}
+#droneUI{position:fixed;inset:0;pointer-events:none;color:#fffdf6}
+#droneUI button{pointer-events:auto}
+#telemetry,#flightBar,#flightLift button{background:#102f33da;border:1px solid #ffffff54;box-shadow:0 4px 18px #001a2729;backdrop-filter:blur(14px)}
+#telemetry{position:absolute;left:var(--edge);top:calc(clamp(22px,3.9vh,52px) + 74px);font-size:12px;font-variant-numeric:tabular-nums;border-radius:17px;padding:11px 16px;min-width:210px}
+#telemetry div,#flightMode,#flightBar{display:flex;align-items:center}
+#telemetry div{justify-content:space-between;gap:5px}
+#flightMode{gap:8px;font-size:14px;letter-spacing:.05em;font-weight:600}
+#flightMode svg,#flightHeading{color:#ffe0a1}
+#telemetry div+div{margin-top:4px;color:#d3e7df}
+#telemetry b{font-size:17px;color:#fff;font-weight:500;min-width:2ch;text-align:right}
+#telemetry i{height:12px;width:1px;background:#ffffff54;margin:0 5px}
+#flightDock{position:absolute;bottom:calc(5vh + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center}
+#flightHint{margin-bottom:10px;font-size:13px;text-shadow:0 1px 4px #000,0 0 8px #000}
+#flightBar{gap:3px;padding:6px;border-radius:40px;justify-content:center}
+#flightBar button{border-radius:28px;padding:0 15px;height:42px;font-size:14px;gap:6px}
+#flightBar button:hover{background:#ffffff25}
+#flightBar .icon{width:18px}
+#flightBar #cruise{background:#ffdf9d;color:#183535;font-weight:600}
+#flightBar #cruise[aria-pressed=true]{background:#e5fff1}
+#flightLift{position:absolute;right:var(--edge);top:48%;transform:translateY(-50%);display:grid;gap:9px}
+#flightLift button{touch-action:none;border-radius:50%;width:50px;height:50px}
+#flightLift button:active{background:var(--pine)}
+@media(min-width:721px) and (min-height:541px){
+  #photoEntry{right:330px}
+}
+@media(max-width:880px) and (min-width:721px){
+  #telemetry{top:146px}
+  body.flying #mini{width:150px}
+}
+@media(max-width:720px),(max-height:540px){
+  #droneEntry{position:fixed;right:auto;left:var(--edge);top:calc(109px + env(safe-area-inset-top));height:35px;font-size:13px;padding:0 11px;gap:6px}
+  #telemetry{top:calc(109px + env(safe-area-inset-top));min-width:0;padding:8px 11px;font-size:11px;border-radius:14px}
+  #flightMode{font-size:13px;gap:6px}
+  #telemetry b{font-size:15px}
+  #flightHint{display:none}
+  #flightDock{bottom:calc(22px + env(safe-area-inset-bottom))}
+  #flightBar{gap:0;padding:4px}
+  #flightBar button{gap:4px;padding:0 clamp(6px,2.35vw,14px);font-size:13px}
+  #flightBar .icon{width:16px}
+  body.flying #mini{width:105px;top:calc(109px + env(safe-area-inset-top));bottom:auto}
+  body.flying #stick,#flightLift{top:auto;bottom:calc(98px + env(safe-area-inset-bottom));transform:none}
+  body.flying #stick{width:108px;height:108px;left:var(--edge)}
+}
+@media(max-width:402px) and (min-height:541px){
+  #photoEntry{width:36px;padding:0}#photoEntry span{display:none}
+}
+@media(max-height:540px){
+  #droneEntry{top:calc(64px + env(safe-area-inset-top))}
+  #telemetry{top:calc(63px + env(safe-area-inset-top))}
+  body.flying #mini{top:calc(63px + env(safe-area-inset-top));width:96px}
+  body.flying #mini .mapname{display:none}
+  body.flying #stick,#flightLift{bottom:26px}
+}
+@media(max-height:540px) and (max-width:620px){
+  body.flying #mini{display:none}
+  body.flying #stick,#flightLift{bottom:84px}
+  #flightDock{bottom:14px}
+}
+@media(max-width:350px){
+  #flightBar #flightHome .icon,#flightBar #exitFlight .icon{display:none}
+  body.flying #mini{width:85px}
+}

@@ -166,13 +166,14 @@ function configureWater(material,height){
   waterSurfaces.push({material,height,target,camera:new T.PerspectiveCamera(),last:'',time:-Infinity})
   return material
 }
-configureWater(lakeMaterial,-23.74)
-function eastWaterMaterial(){
-  const existing=waterSurfaces.find(s=>s.height===.18)
+configureWater(lakeMaterial,zehuLower)
+function eastWaterMaterial(){return openWater(.18)}
+function openWater(level){
+  const existing=waterSurfaces.find(s=>s.height===level)
   if(existing)return existing.material
   return configureWater(new T.ShaderMaterial({side:T.DoubleSide,uniforms:{
     t:waterClock,tint:waterTint,fogColor:lakeMaterial.uniforms.fogColor,density:lakeMaterial.uniforms.density
-  }}),.18)
+  }}),level)
 }
 const waterFrustum=new T.Frustum(),waterView=new T.Matrix4(),waterPlane=new T.Plane()
 const clipPlane=new T.Plane(),waterClip=new T.Vector4(),waterQ=new T.Vector4()
@@ -198,6 +199,7 @@ function prepareWater(viewCamera,moving,quality){
   const nearStreet=rainFilm.value&&!indoor&&eye.y<23&&(libraryWet||
     wetDistrict.some(box=>box.distanceToPoint(eye)<94&&waterFrustum.intersectsBox(box)))
   pavingHeight.value=libraryWet?.26:.18
+  let refreshedLake=false
   for(const surface of waterSurfaces){
     const {material,height,target}=surface
     if(quality==='eco'||viewCamera.position.y<=height+.05){
@@ -230,7 +232,8 @@ function prepareWater(viewCamera,moving,quality){
     // the switch, and sample live activity at a lower rate than the spray.
     const inSquare=material.defines.FOUNTAIN||dampStreet&&libraryWet
     const pump=inSquare?libraryPump.value:-1
-    const animation=height===-23.74?floor(breezeTime.value*6):inSquare?floor(breezeTime.value*3):0
+    const lake=height===zehuLower||height===zehuTrail.upper
+    const animation=height===zehuTrail.upper?floor(breezeTime.value*6):inSquare?floor(breezeTime.value*3):0
     const signature=viewCamera.matrixWorld.elements.concat(planeHeight,viewCamera.projectionMatrix.elements,
       skyUniform.sunDir.value.toArray(),skyUniform.sunColor.value.toArray(),skyUniform.horizon.value.toArray(),skyUniform.zenith.value.toArray(),
       [campusSeason.value,pump,animation,skyUniform.stars.value,scene.fog.density,waterTint.value.getHex(),rainFilm.value,quality,moving,gymLight.value,facadeLight.value,litPane.emissiveIntensity]).join(',')
@@ -238,6 +241,10 @@ function prepareWater(viewCamera,moving,quality){
     if(moving&&!visible&&(travel||resources.constrained))continue
     if(moving&&surface.pump===pump&&now-surface.time<(resources.constrained?420:visible?160:285))continue
     if(moving&&resources.constrained&&travel)continue
+    // The two lake levels use separate clipping planes. Stagger their
+    // captures during travel or time playback to avoid a double render spike.
+    if(lake&&moving&&refreshedLake)continue
+    if(lake)refreshedLake=true
     const resolution=quality==='fine'?(resources.constrained?640:1024):resources.constrained?320:448
     target.setSize(resolution,resolution)
     waterPlane.set(V(0,1,0),-planeHeight)
@@ -374,7 +381,11 @@ function prepareGlass(view,moving,mode){
     facadePlane.copy(face)
   }
   facadeTime=now
-  facadeTarget??=new T.WebGLRenderTarget(1280,832,{type:supportsHDR?T.HalfFloatType:T.UnsignedByteType})
+  facadeTarget??=new T.WebGLRenderTarget(1280,832,{
+    type:supportsHDR?T.HalfFloatType:T.UnsignedByteType,
+    generateMipmaps:renderer.capabilities.isWebGL2,
+    minFilter:renderer.capabilities.isWebGL2?T.LinearMipmapLinearFilter:T.LinearFilter
+  })
   // Detach the sampler during the offscreen pass, including on other facades
   // in the same instance batch. Retain the piers in front of the glass.
   map.value=null
@@ -395,6 +406,7 @@ function courtyardFountain(){
     shader.uniforms.rippleMap={value:fineNoise}
     shader.uniforms.waterSky=skyUniform.zenith
     shader.uniforms.clock=waterClock
+    shader.uniforms.basinLights=facadeLight
     shader.vertexShader='varying vec2 poolXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       poolXZ=(instanceMatrix*vec4(transformed,1.)).xz-vec2(0.,78.);
       #include <project_vertex>`)
@@ -402,7 +414,7 @@ function courtyardFountain(){
       varying vec2 poolXZ;
       uniform sampler2D rippleMap;
       uniform vec3 waterSky;
-      uniform float clock;
+      uniform float clock,basinLights;
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec2 dv=poolXZ-vec2(3.*clamp(floor(poolXZ.x/3.+.5),-4.,4.),0.);
@@ -415,14 +427,24 @@ function courtyardFountain(){
     `).replace('#include <opaque_fragment>',`
       float fresnel=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),4.);
       outgoingLight=mix(outgoingLight,waterSky,.56*fresnel);
+      float glow=exp(-r*r*.91)*(.86+ring*.19+ripple.x*.31);
+      outgoingLight+=basinLights*glow*vec3(.62,.39,.16);
       #include <opaque_fragment>`)
   }
-  part('disk',0x407373,0,-10.23,78,20.65,.36,20.65*.425,0,pool)
+  const extrude=shape=>new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false,curveSegments:16})
+    .translate(0,0,-.5).rotateX(-PI/2)
+  const coping=mingyuanSteps.basin.clone()
+  coping.holes.push(new T.Path(coping.getPoints(16).map(p=>p.set(p.x*.965,p.y*.93))))
+  forms.mingBasin=extrude(mingyuanSteps.basin)
+  forms.mingCoping=extrude(coping)
+  part('mingBasin',granite,0,-10.81,78,1,.45,1)
+  part('mingCoping',ivory,0,-10.49,78,.989,.22,.985)
+  part('mingBasin',0x407373,0,-10.54,78,.961,.12,.921,0,pool)
   // Use lit, double-sided tapered strips so the spray follows daylight.
   const drops=[],tints=[]
   for(let j=-4;j<=4;j++){
     const h=1.15+2.24*exp(-.23*j*j)
-    post(iron,j*3,-10.03,78,.12,.15)
+    post(iron,j*3,-10.26,78,.095,.53)
     for(let i=0;i<9;i++){
       const a=i*2.4,reach=.28+.057*i
       let prev=[j*3,-10,78]
@@ -436,5 +458,12 @@ function courtyardFountain(){
       }
     }
   }
-  polygons(drops,tints,false,new T.MeshLambertMaterial({side:T.DoubleSide,transparent:true,opacity:.61,vertexColors:true,depthWrite:false}))
+  const spray=new T.MeshLambertMaterial({side:T.DoubleSide,transparent:true,opacity:.61,vertexColors:true,depthWrite:false})
+  spray.onBeforeCompile=shader=>{
+    shader.uniforms.basinLights=facadeLight
+    shader.fragmentShader='uniform float basinLights;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight+=basinLights*vec3(.76,.55,.32)*vColor.r;
+      #include <opaque_fragment>`)
+  }
+  polygons(drops,tints,false,spray)
 }

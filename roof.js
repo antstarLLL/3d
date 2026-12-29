@@ -49,9 +49,9 @@ tileSurface.onBeforeCompile=shader=>{
 
 // Only nearby pitches need a scalloped silhouette. One continuous strip per
 // slope clips every roll against its hips without creating a mesh per tile.
-function roofGeometry({w,d,rise,tint},near){
+function roofGeometry({w,d,rise,tint,inset},near){
   const p=[],normals=[],uv=[],colors=[],indices=[]
-  const k=min(w,d)*.82,pitch=rise-.3,length=hypot(k,pitch)
+  const k=inset??min(w,d)*.82,pitch=rise-.3,length=hypot(k,pitch)
   const rows=Math.round(length/.364)
   for(let side=0;side<4;side++){
     const c=cos(side*PI/2),s=sin(side*PI/2)
@@ -92,9 +92,9 @@ function roofGeometry({w,d,rise,tint},near){
   geo.setIndex(indices)
   return geo
 }
-function tiledRoof(x,y,z,w,d,rise,color){
+function tiledRoof(x,y,z,w,d,rise,color,inset){
   const [u,v]=world(x,z)
-  const item={w,d,rise,tint:rgb(color)}
+  const item={w,d,rise,tint:rgb(color),inset}
   item.far=roofGeometry(item,false)
   const mesh=item.mesh=new T.Mesh(item.far,tileSurface)
   mesh.position.set(u,y,v);mesh.rotation.y=angle

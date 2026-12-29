@@ -6,7 +6,7 @@ const brickFinish={
   size:0,revision:0,loading:false,
   bind(shader){
     Object.assign(shader.uniforms,{
-      wallNoise:{value:wallNoise},wallRain:rainFilm,wallFine:fineDetail,
+      wallNoise:{value:wallNoise},wallRain:rainFilm,wallFine:fineDetail,brickSun:skyUniform.sunDir,
       brickColor:this.color,brickNormal:this.normal,brickFields:this.fields,brickReady:this.ready
     })
   },
@@ -66,6 +66,7 @@ const brickSampling=`
   uniform float wallRain;
   #if __VERSION__ >= 300
   uniform bool brickReady,wallFine;
+  uniform vec3 brickSun;
   uniform sampler2D brickColor,brickNormal,brickFields;
   // Find the first crossing of the view ray and the scanned height field.
   // Gradients must come from the wall plane, before the divergent loop.
@@ -85,7 +86,22 @@ const brickSampling=`
     }
     return start-ray;
   }
-  vec3 scannedBrick(inout vec3 base,vec2 uv,vec2 size,vec3 axis,vec3 eye,vec2 px){
+  // Trace back towards the sun in metres, starting on the displaced surface.
+  // The packed height range of .4 spans the same 32 mm as the view ray.
+  float brickSunlight(vec2 st,vec2 dx,vec2 dy,vec2 period,vec3 axis,float height,float weight){
+    float cosine=dot(axis,brickSun);
+    if(!wallFine||weight<.01||cosine<=0.||cosine>.94||brickSun.y<=0.)return 1.;
+    vec2 stepUV=vec2(dot(brickSun.xz,vec2(axis.z,-axis.x)),brickSun.y)/period;
+    float shadow=0.;
+    for(int i=1;i<=5;i++){
+      float d=float(i*i)*.0018+.001;
+      float lip=textureGrad(brickFields,st+stepUV*d,dx,dy).g;
+      float gap=(min(.466,lip)-height)*.08-d*cosine;
+      shadow=max(shadow,smoothstep(.0007,.0028+.095*d,gap));
+    }
+    return 1.-.86*weight*shadow*(1.-smoothstep(.68,.94,cosine));
+  }
+  vec4 scannedBrick(inout vec3 base,vec2 uv,vec2 size,vec3 axis,vec3 eye,vec2 px){
     // Six bricks per row, twenty courses per tile. Keep the original face
     // tint of each campus building and avoid a second grid over the scan.
     vec2 period=size*vec2(6.,20.);
@@ -103,12 +119,21 @@ const brickSampling=`
     float joint=1.-smoothstep(.20,.44,1.-color.g/max(.01,color.r));
     float cavity=1.-smoothstep(.18,.37,fields.g);
     vec3 clay=base*mix(vec3(1.),color/vec3(.30,.141,.081),.60);
+    // Stagger the colour variation with the scanned courses. Fade it out at
+    // the irregular edges so there is no straight line across the mortar.
+    vec2 unit=st*vec2(6.,20.);
+    unit.x+=.30+.5*mod(floor(unit.y),2.);
+    vec2 edge=.5-abs(fract(unit)-.5);
+    float face=smoothstep(.014,.095,edge.x)*smoothstep(.07,.23,edge.y)*(1.-joint);
+    vec2 fire=textureLod(wallNoise,(floor(unit)+.5)/512.,0.).rg-.5;
+    clay*=1.+face*(fire.x*.23+fire.y*vec3(.03,-.075,-.16));
     clay=mix(clay,vec3(.255,.222,.187)*(.55+3.1*color.g),joint*.55);
     clay*=clamp(.14+.93*fields.r,.24,1.06)*(1.-.21*cavity);
     float resolved=1.-smoothstep(.038,.12,footprint);
     base=mix(base,clay,resolved);
     vec2 slope=(n.xy-vec2(.008,.009))/max(.55,n.z);
-    return vec3(slope*.74*resolved,clamp(1.+(fields.b-.923)*3.,.76,1.13));
+    return vec4(slope*.74*resolved,clamp(1.+(fields.b-.923)*3.,.76,1.13),
+      brickSunlight(st,dx,dy,period,axis,fields.g,weight));
   }
   #endif
 `

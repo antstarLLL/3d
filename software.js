@@ -1,17 +1,14 @@
-// Front elevation from the college overview and the 2026 Lanqiao venue photo.
-// Local +z faces the peach trees. The surveyed rear footprint stays in district.js.
+// Front elevation from the college overview and Lanqiao venue photo.
+// Local +z points across the road towards the long walk to 楸苑7幢.
+// The original OSM polygon spans the parcel, including the front apron.
 const softwareSchool=(()=>{
-  const [name,,ring]=campusBlocks.find(([name])=>name==='软件学院')
-  const [[x0,z0],[x1,z1]]=ring
-  const x=(x0+x1)/2,z=(z0+z1)/2,a=Math.atan2(z1-z0,x0-x1),c=cos(a),s=sin(a)
+  const name='软件学院'
+  const x=-414.5,z=-450,a=PI+.129,c=cos(a),s=sin(a)
   const front=(u,v)=>[x+u*c+v*s,z+v*c-u*s]
-  const level=24.1,landing=24.64,wing=16.8,tower=7.5,portal=3.08
-  const rear=[front(41.73,-11),front(-38,-11),...ring.slice(2,-1)]
-  const outline=[ring[0],...[[wing,0],[wing,-8.6],[tower,-8.6],[tower,-4.4],[portal,-4.4],
-    [portal,-6.5],[-portal,-6.5],[-portal,-4.4],[-tower,-4.4],[-tower,-8.6],[-wing,-8.6],[-wing,0]].map(p=>front(...p)),...ring.slice(1)]
-  // Sample the road lip once. Interpolate the same breakpoints for paving
-  // and the walker so the two sides can meet the sloping kerb independently.
-  const grade=[],foot=23.98,first=-1.15,last=-3.22,rise=(landing-foot)/6
+  const local=(xw,zw)=>[(xw-x)*c-(zw-z)*s,(xw-x)*s+(zw-z)*c]
+  const level=ground(x,z)+.22,landing=level+.54,wing=16.8,tower=7.5,portal=3.08
+  // Match the forecourt paving and the walker to the same terrain samples.
+  const grade=[],foot=level-.12,first=-1.15,last=-3.22,rise=(landing-foot)/6
   function base(u,v){
     const k=clamp((u+wing)*2/wing,0,3.99999),i=floor(k)
     const target=abs(u)<=wing/2?foot:mix(foot,level,abs(u)*2/wing-1)
@@ -19,14 +16,16 @@ const softwareSchool=(()=>{
       mix(target,level,clamp((first-v)/(7+first)))
   }
   function floorAt(xw,zw,baseY){
-    const dx=xw-x,dz=zw-z,u=dx*c-dz*s,v=dx*s+dz*c
-    if(abs(u)>wing||v>0||v< -8.6)return baseY
+    const [u,v]=local(xw,zw)
+    if(v< -8.6)return yard.floorAt(u,v,baseY)
+    if(abs(u)>wing||v>0)return baseY
     if(abs(u)<7.42&&v<first)return max(baseY,mix(foot,landing,clamp((v-first)/(last-first))))
     return max(baseY,base(u,v))
   }
   function blocked(xw,zw){
-    const dx=xw-x,dz=zw-z,u=abs(dx*c-dz*s),v=dx*s+dz*c
-    if(u>wing+.6||v>0||v< -8.6)return false
+    const [side,v]=local(xw,zw),u=abs(side)
+    if(v< -8.6)return yard.blocked(side,v)
+    if(u>wing+.6||v>0)return false
     if(u<portal)return v< -6.03||u>portal-.3&&v< -4.06||hypot(u-2.54,v+5.37)<.55
     // Approach the stairs from the front instead of walking up the vertical sides.
     return v< -4.03&&u<tower+.3||v< -1.82&&abs(u-7.42)<.22||u>wing-.42||v< -8.06
@@ -45,9 +44,8 @@ const softwareSchool=(()=>{
     surface(shader,renderer)
     pathLighting(shader,'stonePoint')
     shader.uniforms.porchPower=facadeLight
-    shader.vertexShader='varying vec3 stonePoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      'stonePoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
-    shader.fragmentShader='uniform float porchPower;varying vec3 stonePoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    schoolFinish.limestone(shader)
+    shader.fragmentShader='uniform float porchPower;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 p=mat2(${c},${s},${-s},${c})*(stonePoint.xz-vec2(${x},${z}));
       vec3 q=vec3(abs(p.x)-1.71,stonePoint.y-${level+5.33},p.y+5.12);
       float spot=(1.-smoothstep(.0,.45,q.y))*exp(-dot(q.xz,q.xz)*.17-abs(q.y)*.26);
@@ -60,8 +58,11 @@ const softwareSchool=(()=>{
   function bar(u,h,v,w,height,d=.073,color=metal){
     block(color,u,h,v,w,height,d,casing)
   }
-  function glassAt(u,h,v,w,height,shape='plane',material=pane){
-    part(shape,0xc6d5dc,u,level+h,v,w,height,1,0,material)
+  // These windows already have solid mullions and fanlight spokes.
+  const framed=pane.clone(),framedLit=litPane.clone()
+  function glassAt(u,h,v,w,height,shape='plane',lit=false){
+    if(shape==='plane')registerPane(u,level+h,v,w,height)
+    part(shape,0xc6d5dc,u,level+h,v,w,height,1,0,lit?framedLit:framed)
   }
   function courses(u,v,w,top){
     for(let i=0;i<=top+.01;i+=.5)bar(u,i,v+.016,w,.018,.025,0x847f75)
@@ -75,7 +76,7 @@ const softwareSchool=(()=>{
   }
   function windowBay(u,h,v,w,height,lit=false){
     block(0x423837,u,h,v+.043,w+.2,height+.18,.128)
-    glassAt(u,h,v+.12,w,height,'plane',lit?litPane:pane)
+    glassAt(u,h,v+.12,w,height,'plane',lit)
     for(const d of sides){
       stone(u+d*(w/2+.118),h,v+.149,.195,height+.29,.351)
       bar(u+d*w*.23,h,v+.148,.047,height)
@@ -125,6 +126,7 @@ const softwareSchool=(()=>{
     }
     for(let i=0;i<39;i++)stone(d*(17.35+i*.556),14.44,.052,.138,.44,.205)
     stone(u,14.72,.052,22.33,.16,.32)
+    block(0x827d75,u,13.94,-5.5,21.89,.21,10.8)
     // Recessed five-storey link, behind the projecting lower wings.
     // Return the plinth and parapet along each side of the entrance court.
     frame(d*wing,-4.32,-d*PI/2,()=>{
@@ -138,7 +140,7 @@ const softwareSchool=(()=>{
       cornice(0,0,4.25,6.13)
     })
     const t=12.15*d
-    block(clay,t,12,-10.03,9.3,16.34,2.86)
+    block(clay,t,11.45,-10.03,9.3,15.24,2.86)
     stone(t,1,-10.03,9.3,6,2.86,ash)
     courses(t,-8.6,9.3,4)
     for(let i=0;i<3;i++){
@@ -214,7 +216,7 @@ const softwareSchool=(()=>{
   function lobby(){
     stone(0,5.755,-7.81,6.3,.82,7.04)
     block(0x122028,0,1.7,-8.85,6.18,7.28,4.6)
-    glassAt(0,2.935,-6.5,6.16,4.79,'plane',litPane)
+    glassAt(0,2.935,-6.5,6.16,4.79,'plane',true)
     for(let i=-2;i<=2;i++)bar(i*1.22,2.935,-6.46,.064,4.8)
     for(const h of [.58,2.79,3.47,4.51,5.29])bar(0,h,-6.455,6.16,.073)
     for(const d of sides){
@@ -281,15 +283,19 @@ const softwareSchool=(()=>{
       box(iron,d*12.07,level+.726,-6.36,7.1,.075,.074)
     }
   }
+  const yard=softwareYard({front,level,block,bar,stone,cornice,arched,windowBay,glassAt,clay,cream,ash,metal})
+  const outline=[[41.7,0],[wing,0],[wing,-8.6],[tower,-8.6],[tower,-4.4],[portal,-4.4],
+    [portal,-6.5],[-portal,-6.5],[-portal,-4.4],[-tower,-4.4],[-tower,-8.6],[-wing,-8.6],[-wing,0],[-39,0],...yard.back].map(p=>front(...p))
   function build(){
     forms.schoolFan=new T.CircleGeometry(.5,32,0,PI)
     forms.schoolRound=new T.CircleGeometry(.5,40)
     frame(x,z,a,()=>{
       court()
       for(const d of sides)wingBlock(d)
-      block(clay,40.33,5.67,-6.14,2.68,16.37,9.75)
-      stone(40.33,1,-6.13,2.69,6,9.81,ash)
+      block(clay,40.33,5.67,-5.5,2.68,16.37,11)
+      stone(40.33,1,-5.5,2.69,6,11,ash)
       upper();lobby()
+      yard.build()
     })
   }
   function students(){
@@ -300,11 +306,11 @@ const softwareSchool=(()=>{
     })
   }
   function overview(){
-    const [u,v]=front(0,63)
+    const [u,v]=front(0,22.6)
     state.target.set(x,level+9.1,z)
-    const delta=V(u,level+10.81,v).sub(state.target)
+    const delta=V(u,level+9.9,v).sub(state.target)
     state.r=delta.length()*max(1,1.5/camera.aspect)
     state.pitch=Math.asin(delta.y/delta.length());state.yaw=a
   }
-  return {name,x,z,a,front,landing,rear,outline,build,students,floorAt,blocked,overview}
+  return {name,x,z,a,front,local,level,landing,yard,outline,build,students,floorAt,blocked,overview,framed,framedLit}
 })()

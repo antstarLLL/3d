@@ -6,6 +6,7 @@ namespace CampusRender {
     private samples=0
     private mean=0
     private last=0
+    private next=0
     private scale=.82
     private quality:Quality='auto'
     constructor(renderer:THREE.WebGLRenderer){
@@ -22,8 +23,11 @@ namespace CampusRender {
       this.scale=this.constrained?.61:mode==='fine'?.91:.81
       this.idle()
     }
-    idle(){this.last=0;this.mean=0;this.samples=0}
-    get frameLimit(){return this.quality==='eco'?18:this.software?20:30}
+    idle(){this.next=this.last=this.mean=this.samples=0}
+    get frameLimit(){return this.quality==='eco'?18:this.software?20:this.constrained?30:60}
+    // Time playback and camera input share a single clock. Carry fractional
+    // refresh intervals forward on displays such as 90 Hz and 144 Hz.
+    due(now:number){return now+1>=this.next}
     get motionScale(){return this.scale}
     pixelRatio(width:number,height:number,dpr:number){
       const fine=this.quality==='fine'&&!this.constrained
@@ -34,11 +38,15 @@ namespace CampusRender {
     }
     /** Only sample during continuous motions. No synthetic benchmark or idle timer. */
     frame(now:number){
+      const expected=1000/this.frameLimit
+      this.next=(now-this.next>=expected?now:this.next)+expected
       if(this.last>0){
         const dt=Math.min(250,now-this.last)
         this.mean+=dt
-        if(++this.samples>=12){
-          const avg=this.mean/this.samples,expected=1000/this.frameLimit
+        // Allow a few isolated reflection or shadow frames without
+        // continuously reallocating the HDR buffer at high refresh rates.
+        if(++this.samples>=Math.max(12,this.frameLimit*.4)){
+          const avg=this.mean/this.samples
           if(avg>expected*1.30)this.scale=Math.max(.54,this.scale-.11)
           else if(avg<expected*1.08)this.scale=Math.min(this.quality==='fine'?1:.9,this.scale+.045)
           this.samples=0;this.mean=0

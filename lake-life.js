@@ -1,7 +1,7 @@
 // Two circuits over the first Zehu basin. The low circuit stays on the
 // water side of the pavilions and the upper one climbs over the far shore.
 const updateLakeLife=(()=>{
-  const circuit=points=>new T.CatmullRomCurve3(points.map(p=>V(...p)),true,'centripetal')
+  const circuit=points=>new T.CatmullRomCurve3(points.map(([x,y,z])=>V(x,y+zehuTrail.rise,z)),true,'centripetal')
   const high=circuit([
     [389,-10.6,388],[403,-7.9,374],[423,-2,352],[435,1.8,324],[421,2.6,310],
     [391,-2,316],[369,-7,340],[362,-10.6,370],[369,-12,399],[379,-11.4,408]

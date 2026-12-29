@@ -342,9 +342,10 @@ function libraryGarden(){
 }
 // Union the projected limbs in a small mask so overlaps never darken twice.
 // The static campus shadow atlas can remain cached while the students walk.
-function walkingShadow(){
+function walkingShadow(width=1.42,receiver=null){
   const map=texture(64,128,()=>{}),c=map.image.getContext('2d')
-  const shadow=new T.Mesh(forms.plane,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+  if(receiver){map.generateMipmaps=false;map.minFilter=T.LinearFilter}
+  const shadow=new T.Mesh(receiver?.geometry??forms.plane,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   shadow.visible=false;scene.add(shadow)
   c.lineCap='round';c.strokeStyle='#172437'
   let ca,sa,stretch
@@ -355,13 +356,16 @@ function walkingShadow(){
       const yaw=Math.atan2(-sun.x,-sun.z)
       stretch=hypot(sun.x,sun.z)/max(.215,sun.y)
       ca=cos(mesh.rotation.y-yaw);sa=sin(mesh.rotation.y-yaw)
-      const length=1.85*stretch+1.35
+      const pad=width>2?1.05:.675,length=1.85*stretch+pad*2
       shadow.material.opacity=.45*smooth(.04,.28,sun.y)*(1-.78*skyUniform.storm.value)
-      shadow.position.copy(mesh.position).addScaledVector(V(sin(yaw),0,cos(yaw)),stretch*.925)
-      shadow.position.y=mesh.position.y+.036;shadow.scale.set(1.42,length,1)
-      shadow.rotation.set(-PI/2,yaw,0,'YXZ')
+      if(receiver)receiver.project(mesh.position,yaw,stretch,width,length)
+      else{
+        shadow.position.copy(mesh.position).addScaledVector(V(sin(yaw),0,cos(yaw)),stretch*.925)
+        shadow.position.y=mesh.position.y+.036;shadow.scale.set(width,length,1)
+        shadow.rotation.set(-PI/2,yaw,0,'YXZ')
+      }
       c.resetTransform();c.clearRect(0,0,64,128)
-      c.setTransform(64/1.42,0,0,128/length,32,128*.675/length)
+      c.setTransform(64/width,0,0,128/length,32,128*pad/length)
       map.needsUpdate=true
     },
     line(width,x,y,z,u,v,w){

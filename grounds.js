@@ -151,6 +151,8 @@ function siteDetails(){
       shade(0,y+.015,0,3.04,1.33)
     })
   }
+  campusCourts.landscape(bench)
+  frame(softwareSchool.x,softwareSchool.z,softwareSchool.a,()=>softwareSchool.yard.furniture(bench))
   frame(-973,-357,eastAngle,()=>{
     for(const s of sides){
       plantingBed(-48.4,s*28.55,15,30,-.23,1250,false)
@@ -168,10 +170,18 @@ function siteDetails(){
     plantingBed(-47.4,0,1.88,13,-.185,214,true)
   })
   for(const s of sides){
-    for(let i=0;i<6;i++){
-      plantingBed(s*(35+i*6.7),26.5,4.8,2.64,.065,52,true)
+    // The planting strip at the head of the stairs sits above the court paving.
+    const x=s*51.75
+    cutBlock(0xbeb6a6,x,.098,26.5,39.5,.23,3.65)
+    box(0x534931,x,.215,26.5,39.08,.037,3.21)
+    for(const side of sides){
+      cutBlock(0xd5ceba,x,.228,26.5+side*1.73,39.5,.09,.22)
+      cutBlock(0xd5ceba,x+side*19.64,.228,26.5,.22,.09,3.24)
     }
-    bench(s*24,95,-10.94,s>0?-.25:.25)
+    for(let i=0;i<6;i++){
+      plantingBed(s*(35+i*6.7),26.5,4.8,2.64,.23,52,true)
+    }
+    bench(s*25.5,91,-11,s>0?-.25:.25)
   }
   frame(310,-186,PI/2,()=>{
     for(const s of sides)for(let j=0;j<7;j++){
@@ -316,7 +326,7 @@ function shorePlants(){
       for(let j=0;j<30;j++){
         const along=center+(rnd()-.5)*min(5.8,length*.46),depth=inward*(.42+1.36*rnd())
         const a=x+dx*along-dz*depth,c=z+dz*along+dx*depth
-        if(!containsPoint(a,c,b.ring)||onBridge(a,c))continue
+        if(!containsPoint(a,c,b.ring)||onBridge(a,c)||zehuTrail.blocked(a,c))continue
         const tint=rgb(rnd()>.23?0x798542:0xa09256)
         for(let k=0;k<6;k++){
           const angle=k*2.399+j,r=.07+rnd()*.38,h=size*(.4+.58*rnd())
@@ -424,7 +434,8 @@ const vergeGrass=(()=>{
     for(let v=0;v<size;v+=2)for(let u=0;u<size;u+=2){
       const x=i*size+u,z=j*size+v,cx=x+1,cz=z+1
       const trail=trailEdge(cx,cz)<3&&yunshan.open(cx,cz)
-      if((!trail&&distance(cx,cz)>10)||inBlock(cx,cz,1.5)||nearWater(cx,cz)||onLibrarySquare(cx,cz)||gateApron(cx,cz)||
+      if((!trail&&distance(cx,cz)>10)||zehuTrail.reserved(cx,cz)||museum.reserved(cx,cz)||weatherStation.reserved(cx,cz)||qinghe.reserved(cx,cz)||
+        inBlock(cx,cz,1.5)||nearWater(cx,cz)||onLibrarySquare(cx,cz)||gateApron(cx,cz)||
         inTrack(cx,cz)||onWestCourts(cx,cz)||insideSports(cx,cz)||gymApproach(cx,cz)||
         abs(cx)<90&&cz>0&&cz<224)continue
       const inGarden=roseGarden.contains(cx,cz)

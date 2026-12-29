@@ -1,5 +1,8 @@
 const $=id=>document.getElementById(id)
 const glyphs={
+ drone:'<circle cx="5" cy="5" r="3.2"/><circle cx="19" cy="5" r="3.2"/><circle cx="5" cy="19" r="3.2"/><circle cx="19" cy="19" r="3.2"/><path d="m5 5 5 5m4 4 5 5M5 19l5-5m4-4 5-5"/><rect x="9" y="9" width="6" height="6" rx="2"/>',
+ up:'<path d="m5 15 7-7 7 7"/>',
+ sprout:'<path d="M12 21v-7C5 14 3 10 3 5c6 0 9 3 9 9Zm0 2C12 7 16 4 22 4c0 7-4 11-10 12ZM5 21h14"/>',
  speaker:'<path d="M3 9h4l5-4v14l-5-4H3z"/><path class="soundOn" d="M15.5 8.3a5.4 5.4 0 0 1 0 7.4M18.5 5.4a9.4 9.4 0 0 1 0 13.2"/><path class="soundOff" d="m16.5 9.5 5 5m0-5-5 5"/>',
  lavender:'<path d="M6 21 16 5M10 15Q5 14 6 10q4 1 4 5Zm3-5Q9 9 10 5q4 1 3 5Zm-3 5q5 2 7-2-4-1-7 2Zm3-5q5 2 7-2-4-1-7 2Zm3-5q-1-3 3-4 0 4-3 4ZM7 20q6-4 9-1-4 3-9 1Z"/>',
  rose:'<path d="M5 5c4 0 9 2 10 7M5 5c0 6 2 10 7 10s7-5 7-10c-3 0-5 1-7 2M7 5c2-4 8-4 10 0m-5 10v7m0-2c-4 0-6-1-8-4 4 0 6 1 8 4Zm0 1c4 0 7-2 8-5-4 0-7 2-8 5Z"/>',
@@ -50,10 +53,10 @@ document.querySelectorAll('[data-icon]').forEach(b=>{
 // Each bookmark has its own orbit centre, eye position, label anchor and walking start.
 const [libraryStartX,,libraryStartZ]=libraryPoint(-9,0,171)
 const spots=[
-  {name:'明远楼',type:'hall',area:'礼仪轴',text:'长阶尽头，校训墙上刻着「会泽百家，至公天下」。',at:[0,7,14],eye:[-49,39,229],pin:[0,37,8],foot:[-60,104,-.17]},
+  {name:'明远楼',type:'hall',area:'礼仪轴',text:'沿礼仪轴登上长阶，绕过喷泉，从校训墙两侧走向明远楼。',at:[0,7,14],eye:[-49,39,229],pin:[0,37,8],foot:[-44,104,0]},
   gateBookmark(campusGates[0]),
   {name:'钟楼',type:'tower',area:'云山',text:'红砖塔身从林间升起，镂空尖顶勾勒出校园的天际线。',at:[147,39,-95],eye:[214,57,14],pin:[147,79,-95],foot:[147,-52,0]},
-  {name:'泽湖',type:'water',area:'滨水园林',text:'沿曲折湖岸漫步，穿过小桥，看看水面上的白天鹅。',at:[410,-23,411],eye:[279,43,558],pin:[403,-7,404],foot:[418,454,0]},
+  {name:'泽湖',type:'water',area:'滨水园林',text:'切到步行，在院士林、叠水、东陆碑廊和晚翠园之间漫游。',at:[410,-23,411],eye:[279,43,558],pin:[403,-7,404],foot:[418,454,0]},
   {name:'图书馆',type:'book',area:'书香轴',text:'沿三级水池望向穹顶，台阶前的花坛像一排琴键。',at:libraryPoint(0,9,85),eye:libraryPoint(0,69,286),pin:[194,48,-472],foot:[libraryStartX,libraryStartZ,libraryAngle-.07],look:-.092},
   {name:'文典广场',type:'hall',area:'庆典轴',text:'站在广场中轴线上，远眺学生会堂与后方的云山。',at:[374,hallBase+6,-186],eye:[590,hallBase+71,-165],pin:[314,hallBase+33,-186],foot:[424,-186,PI/2]},
   {name:'呈东体育场',type:'ball',area:'东门田径场',text:'红色跑道环抱绿茵场，从看台上方俯瞰校园东侧。',at:[-898,4,-184.6],eye:[-723,125,-82],pin:[-898,18,-184.6],foot:[...tracks[0],trackAngle]},
@@ -67,10 +70,18 @@ const spots=[
   roseGarden.spot,
   ...campusGates.slice(2).map(gateBookmark),
   peachWalk.spot,
+  {key:'info',mapOffset:[69,55],name:'信息学院',type:'hall',area:'教学区',text:'从校道拐进三面围合的内院，沿树荫下的步道走向门厅。',at:[7,12,-461],eye:[111,115,-440],pin:[-7,33,-448],foot:[36,-452,1.64],look:-.11},
+  {key:'agriculture',mapOffset:[-15,-138],name:'农学院',type:'hall',area:'教学区',text:'沿两栋楼之间的步道走进庭院，转向树丛后方的门厅。',at:[-222,21,-397],eye:[-183,131,-304],pin:[-224,41,-390],foot:[-207,-370,.04],look:-.075},
+  observatory.hall,observatory.plaza,wancui.spot,museum.spot,weatherStation.spot,
+  qinghe.parkSpot,qinghe.glassSpot,
   {name:'校园全景',type:'map',area:'呈贡校区',text:'拖动环顾校园，选择任一地标，即可飞抵观景位置。',at:[-151,-12,-236],eye:[-360,1510,1284],foot:[-12,482,-.08]}
 
 ]
 const count=spots.length-1
+const gardenIndex=spots.indexOf(wancui.spot)
+const museumIndex=spots.indexOf(museum.spot),stationIndex=spots.indexOf(weatherStation.spot)
+const parkIndex=spots.indexOf(qinghe.parkSpot),glassIndex=spots.indexOf(qinghe.glassSpot)
+const observatoryIndex=spots.indexOf(observatory.hall),dialIndex=spots.indexOf(observatory.plaza)
 const roseIndex=spots.indexOf(roseGarden.spot),peachIndex=spots.indexOf(peachWalk.spot)
 let indoor=false,active=0,walking=false,automatic=false,labels=true,timeOfDay=-1,travel=null
 const two=i=>String(i).padStart(2,'0')
@@ -78,6 +89,8 @@ const pins=[]
 const joy={x:0,y:0},keys=new Set(),pointers=new Map()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 let gymCorner=false,lakeClose=false,fountainClose=false,roseClose=false,detailView=null
+let yardView=false
+const currentSpot=i=>yardView&&i===peachIndex?peachWalk.yard:spots[i]
 let fieldView=0
 let waveMotion=false,zoomGoal=null,lastGesture=-Infinity
 const velocity={x:0,z:0}
@@ -85,14 +98,22 @@ resources.set(quality)
 const state={target:V(),yaw:0,pitch:0,r:0}
 let dirty=true,raf=0,prevFrame=0,rideStart=0,turn=0
 function updateInfo(){
-  const s=spots[active]
+  const s=currentSpot(active)
   $('lakeView').hidden=active!==3
   $('lakeView').innerHTML=icon('water')+(lakeClose?'空中俯瞰':'湖畔观景')
   $('fountainView').hidden=$('spray').hidden=active!==4
   $('fountainView').innerHTML=icon('water')+(fountainClose?'广场全景':'喷泉近景')
   $('indoor').hidden=active!==8
   $('libraryEnter').hidden=active!==4
-  $('schoolEnter').hidden=active!==peachIndex
+  $('mingSteps').hidden=active!==0
+  $('yardView').hidden=$('qiuSteps').hidden=$('schoolEnter').hidden=active!==peachIndex
+  $('yardView').textContent=yardView?'看正门':'看内院'
+  $('toGarden').hidden=active!==3&&active!==gardenIndex
+  $('toGarden').textContent=active===3?'晚翠园':'泽湖'
+  $('skySpot').hidden=active!==7&&active!==observatoryIndex&&active!==dialIndex&&active!==stationIndex
+  $('skySpot').textContent=active===observatoryIndex?'看日晷':active===dialIndex?'观测场':'天文台'
+  $('greenSpot').hidden=active!==parkIndex&&active!==glassIndex
+  $('greenSpot').textContent=active===parkIndex?'弧形温室':'生态园'
   $('gymView').hidden=$('gymEnter').hidden=active!==9
   $('gymView').innerHTML=icon('gym')+(gymCorner?'正面视角':'转角视角')
   $('roseView').hidden=active!==roseIndex
@@ -147,7 +168,8 @@ function paintMap(){
     c.strokeStyle=road?'#fffdf0':'#f2f4dc';c.lineWidth=w+4;c.beginPath()
     pts.forEach(p=>c.lineTo(p.x,p.z));c.stroke()
   }
-  c.fillStyle='#f5e9cd';c.fillRect(-33,10,66,451);c.fillRect(-82,19,164,80);c.fillRect(322,-252,160,134)
+  c.fillStyle='#f5e9cd';c.fillRect(-20,108,40,116);c.fillRect(-57,43,114,65);c.fillRect(-86,19,172,24);c.fillRect(322,-252,160,134)
+  paintRing(c,mingyuanSteps.rim,'#66bfc0','#fff')
   c.save();c.translate(194,-472);c.rotate(-libraryAngle)
   c.fillStyle='#f5e9cd';c.fillRect(-56,45,112,135)
   for(const {ring} of libraryPools)paintRing(c,ring,'#66bfc0','#fff')
@@ -158,7 +180,9 @@ function paintMap(){
   }
   for(const f of footprints){
     c.save();c.translate(f.x,f.z);c.rotate(-f.a)
-    if(f.track){
+    if(f.radius){
+      c.fillStyle='#b78b73';c.beginPath();c.arc(0,0,f.radius,0,TAU);c.fill()
+    }else if(f.track){
       c.lineWidth=12;c.strokeStyle='#dd9377';c.fillStyle='#89c789';c.beginPath();c.roundRect(-59,-105,118,210,56);c.fill();c.stroke()
     }else{
       c.fillStyle='#b78b73';c.fillRect(-f.w/2-1,-f.d/2-4,f.w+2,f.d+4)
@@ -182,11 +206,12 @@ function paintMap(){
 function drawMini(){
   const c=$('map').getContext('2d'),w=540,h=364
   const [tx,ty]=mapXY(state.target.x,state.target.z)
-  const scale=active===count?.338:active>=8?1.44:.85
+  const scale=drone.active?.68:active===count?.338:active>=8?1.44:.85
   const mapX=clamp(tx,w/(2*scale),max(w/(2*scale),1600-w/(2*scale)))
   const mapY=clamp(ty,h/(2*scale),max(h/(2*scale),1100-h/(2*scale)))
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#d4e9c6';c.fillRect(0,0,w,h)
   c.save();c.translate(w/2,h/2);c.scale(scale,scale);c.translate(-mapX,-mapY);c.drawImage(baseMap,0,0)
+  if(drone.active)drone.drawRoute(c)
   spots.slice(0,count).forEach((s,i)=>{
     const [x,y]=mapXY(s.pin[0],s.pin[2])
     c.beginPath();c.arc(x,y,8/scale,0,TAU);c.fillStyle='#fdf9e9';c.fill();c.beginPath();c.arc(x,y,5/scale,0,TAU);c.fillStyle='#478577';c.fill()
@@ -203,8 +228,9 @@ function drawMini(){
 function markerXY(i){
   const p=spots[i].pin
   const [x,y]=mapXY(p[0],p[2])
-  const offsets=[[0,-33],[0,-40],[-61,0],[15,-41],[0,51],[-68,69],[-107,-30],[47,74],[-3,-117],[0,47],[195,66],[97,-69],[-40,53],[-4,50],[-57,65],[148,34],[-114,-70],[-65,38],[-28,-100],[-100,8],[61,137],[100,72],[24,-48]]
-  return [x+offsets[i][0],y+offsets[i][1]]
+  const offsets=[[0,-33],[0,-40],[-61,0],[15,-41],[0,51],[-140,69],[23,-63],[102,74],[-3,-146],[0,47],[195,66],[97,-69],[-40,53],[-4,50],[-57,65],[148,34],[-114,-70],[-65,38],[-28,-100],[-100,8],[61,137],[100,72],[24,-48]]
+  const [dx,dy]=spots[i].mapOffset??offsets[i]
+  return [x+dx,y+dy]
 }
 spots.forEach((s,i)=>{
   const b=document.createElement('button')
@@ -222,8 +248,17 @@ spots.forEach((s,i)=>{
   const item=document.createElement('button')
   item.innerHTML='<b>'+two(i+1)+'</b>'+s.name;item.onclick=b.onclick;$('mapKey').append(item)
 })
+// Labels and the minimap depend on the camera, not on solar time.
+const projected={view:new T.Matrix4(),lens:new T.Matrix4()}
 function project(){
+  if(drone.active){drone.project();return}
   const w=innerWidth,h=innerHeight,mobile=w<720
+  if(projected.active===active&&projected.walking===walking&&projected.labels===labels&&
+    projected.field===fieldView&&projected.w===w&&projected.h===h&&projected.r===state.r&&
+    projected.view.equals(camera.matrixWorld)&&projected.lens.equals(camera.projectionMatrix))return
+  Object.assign(projected,{active,walking,labels,field:fieldView,w,h,r:state.r})
+  projected.view.copy(camera.matrixWorld)
+  projected.lens.copy(camera.projectionMatrix)
   const drawn=[]
   const ordering=spots.slice(0,count).map((s,i)=>[i,camera.position.distanceTo(V(...s.pin))]).sort((a,b)=>a[1]-b[1])
   const overview=state.r>680
@@ -265,6 +300,7 @@ function project(){
 }
 const modal=$('modal')
 function openModal(id,title){
+  if(drone.active)drone.resetInput()
   pauseSun();interrupt();keys.clear();velocity.x=velocity.z=0;redraw()
   modal.classList.toggle('atlas',id==='bigmap')
   modal.querySelector('h2').textContent=title
@@ -319,6 +355,7 @@ let scrubUntil=0,sunDirty=true,lastProbe=-Infinity,lastSun=-Infinity
 const facadeLight={value:0}
 CampusRender.glazing(gatePane,skyUniform,fineNoise,facadeLight,rainFilm,'gate')
 for(const m of [gymGlass,pane,litPane])CampusRender.glazing(m,skyUniform,fineNoise,facadeLight,rainFilm,m===gymGlass)
+for(const m of [softwareSchool.framed,softwareSchool.framedLit])CampusRender.glazing(m,skyUniform,fineNoise,facadeLight,rainFilm,'framed')
 let lampLevel=-1,litState=null
 function playState(on){
   const b=$('sunPlay')
@@ -340,6 +377,8 @@ function setLight(i){
 function displayTime(){
   const m=Math.round(minute)
   const label=two(floor(m/60))+':'+two(m%60)
+  if(timeOfDay!==-1&&$('clock').value===label&&Number($('sunTime').value)===m&&
+     (!studio.open||$('photoClock').value===label&&Number($('photoTime').value)===m))return
   if(studio.open){$('photoClock').value=label;$('photoTime').value=m}
   if($('clock').value!==label)$('clock').value=label
   if(Number($('sunTime').value)!==m)$('sunTime').value=m
@@ -355,6 +394,7 @@ function displayTime(){
 }
 function updateSun(live){
   light=CampusRender.daylight(minute,campusSeason.value)
+  observatory.update(light.night)
   campusWeather.tint(light)
   displayTime()
   skyUniform.zenith.value.copy(light.sky);skyUniform.horizon.value.copy(light.rim)
@@ -368,7 +408,7 @@ function updateSun(live){
   if(minute!==lastSun&&(!live||abs(minute-lastSun)>=8)){
     sunDir.copy(light.axis);sunDir.y=max(.085,light.axis.y)+smooth(1092,1130,minute)*.89
     sunDir.normalize()
-    if(shadowSize)shadows(shadowX,shadowZ,shadowSize)
+    if(shadowSize)shadows(shadowX,shadowZ,shadowSize,shadowY)
     lastSun=minute
   }
   if(quality==='eco')scene.environment=null
@@ -389,7 +429,9 @@ function updateLights(now){
   litState=light;lampLevel=power
   const lamps=smooth(0,.42,power),walls=smooth(.15,.82,power),windows=smooth(.36,1,power)
   gymLight.value=pathPower.value=lamps;facadeLight.value=walls;halos.opacity=lamps*.21
-  litPane.emissive.set(0xffb05c);litPane.emissiveIntensity=windows*1.21
+  for(const m of [litPane,softwareSchool.framedLit]){
+    m.emissive.set(0xffb05c);m.emissiveIntensity=windows*1.21
+  }
   urbanMaterials.forEach(m=>m.emissiveIntensity=windows*.77)
   poolLamplight.emissiveIntensity=.14+.41*walls
   poolLamplight.emissive.set(0xffeac8)
@@ -428,7 +470,7 @@ $('sunTime').onchange=()=>{scrubUntil=0;redraw()}
 document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>setLight(Number(b.dataset.time)))
 function bookmark(i){
   const narrow=1-smooth(.47,1.26,camera.aspect)
-  let s=spots[i]
+  let s=currentSpot(i)
   if(s.portrait&&camera.aspect<.91)s={...s,at:s.portrait[0],eye:s.portrait[1]}
   if(detailView)s=detailView
   if(i===3&&lakeClose)s={at:[404,-18,393+9.6*narrow],eye:[348,-19.55,396+20*narrow]}
@@ -448,7 +490,9 @@ function applyState(q){
   state.target.copy(q.target);state.yaw=q.yaw;state.pitch=q.pitch;state.r=q.r
 }
 function go(i,instant=false,keepTour=false){
+  if(drone.active)drone.exit()
   $('replayStop').hidden=true
+  studio.follow=null
   studio.stopDrift()
   if(!keepTour)stopTour()
   zoomGoal=null;velocity.x=velocity.z=0
@@ -456,6 +500,7 @@ function go(i,instant=false,keepTour=false){
   if(i!==9)gymCorner=false
   detailView=null
   if(i!==roseIndex)roseClose=false
+  if(i!==peachIndex)yardView=false
   if(i!==7)fieldView=0
   if(i!==3)lakeClose=false
   if(i!==4)fountainClose=false
@@ -512,6 +557,7 @@ $('tour').onclick=()=>{
 }
 function interrupt(){studio.stopDrift();stopTour();travel=null;zoomGoal=null}
 function zoom(factor){
+  if(drone.active){drone.wheel(factor);return}
   if(walking)return
   const dest=clamp((zoomGoal??state.r)*factor,detailView?1.65:fieldView===2?2.4:16,2680)
   interrupt()
@@ -528,7 +574,8 @@ function pan(x,z){
     const roof=detailView===studio.details.eaves
     const a=clamp(along,roof?-2.5:-8,8)
     u.x=at[0]+a*cos(facing);u.z=at[2]-a*sin(facing)
-    u.y=clamp(u.y+z,roof?31.15:6,roof?35:detailView===studio.details.portico?13:28)
+    const bounds=detailView.heights??(roof?[31.15,35]:[6,detailView===studio.details.portico?13:28])
+    u.y=clamp(u.y+z,...bounds)
     return
   }
   u.x=clamp(u.x+x*cos(state.yaw)+z*sin(state.yaw),-1365,980)
@@ -537,23 +584,39 @@ function pan(x,z){
 }
 function onBridge(x,z){return abs(z-454)<2.5&&x>369&&x<467}
 function inPond(x,z){return !onBridge(x,z)&&nearWater(x,z)}
-function inTrack(x,z){
-  return tracks.some(([u,v])=>{
+function trackRadius(x,z){
+  let r=Infinity
+  for(const [u,v] of tracks){
     const a=x-u,b=z-v
-    return hypot(.95*a+.312*b,max(0,abs(-.312*a+.95*b)-42.2))<52.5
-  })
+    if(abs(a)<110&&abs(b)<110)r=min(r,hypot(.95*a+.312*b,max(0,abs(-.312*a+.95*b)-42.2)))
+  }
+  return r
 }
+function inTrack(x,z){return trackRadius(x,z)<52.5}
 function floorAt(x,z){
   if(sportsHall.name)return sportsHall.floor(x,z)
   if(building)return building.landing
   if(indoor)return .82
-  let y=roadFloor(x,z,ground(x,z))
-  if(abs(x-softwareSchool.x)<21&&abs(z-softwareSchool.z)<16)y=softwareSchool.floorAt(x,z,y)
+  let y=observatory.floorAt(x,z,roadFloor(x,z,ground(x,z)))
+  y=wancui.floorAt(x,z,y)
+  y=museum.floorAt(x,z,y)
+  y=weatherStation.floorAt(x,z,y)
+  y=qinghe.floorAt(x,z,y)
+  y=zehuTrail.floorAt(x,z,y)
+  const south=campusGates[4]
+  if(abs(x-south.x)<12&&abs(z-south.z)<15)y=max(y,southApproach(x,z))
+  if(abs(x-softwareSchool.x)<42&&z<softwareSchool.z+48&&z>softwareSchool.z-144){
+    const [u,v]=softwareSchool.local(x,z)
+    y=v<=0?softwareSchool.floorAt(x,z,y):qiuWalk.floorAt(u,v,y)
+  }
   if(northShuttle.onPlatform(x,z))y=northShuttle.deck
-  if(z>42&&z<89&&abs(x)<45)y=-11
+  if(z>42&&z<89&&abs(x)<32)y=-11
   if(z>19&&z<31&&abs(x)<15)y=(31-z)*.45
   if(onBridge(x,z))y=-23.51+2.87*cos((x-418)*PI/94.3)
-  if(inTrack(x,z))y=ground(x,z)+.71
+  // Follow the outer grass lip and then the raised lanes, including where
+  // the path by the west field crosses the edge of the oval twice.
+  const radius=trackRadius(x,z)
+  if(radius<54)y=max(y,ground(x,z)+.18*(1-smooth(52,54,radius))+.53*(1-smooth(37,50,radius)))
   if(abs(z+186)<75.5&&x>=339&&x<=501)y=max(y,hallBase+.22)
   if(abs(z+186)<26&&x>=349.6&&x<=360)y=hallBase+2.9-(x-349.6)*2.72/10.4
   if(studentParcels.some(b=>inOutline(x,z,b)))y+=.21
@@ -573,16 +636,15 @@ function floorAt(x,z){
 function free(x,z){
   if(sportsHall.name)return sportsHall.free(x,z)
   if(building)return building.free(x,z)
-  if(northShuttle.blocked(x,z)||softwareSchool.blocked(x,z))return false
+  if(northShuttle.blocked(x,z)||softwareSchool.blocked(x,z)||observatory.blocked(x,z)||zehuTrail.blocked(x,z))return false
+  if(abs(x-softwareSchool.x)<42&&z<softwareSchool.z&&z>softwareSchool.z-144&&qiuWalk.blocked(...softwareSchool.local(x,z)))return false
   if(indoor){
     const [u,v]=toPool(x,z)
     return abs(u)<19.9&&v> -31&&v<33.2&&!(abs(u)<13.05&&v> -25.99&&v<28)
   }
   if(x<-1365||x>974||z>611||z< -1092||inPond(x,z))return false
-  if(abs(x)<45&&z>42&&z<56||abs(x)<17&&z<20&&z>0)return false
+  if(mingyuanSteps.blocked(x,z)||abs(x)<17&&z<20&&z>0)return false
   if(abs(x)>15&&abs(x)<56&&z>15&&z<22)return false
-  if(abs(x)<45&&z>43&&z<87&&abs(x)>43.9)return false
-  if((x/22)**2+((z-78)/9.7)**2<1)return false
   if(abs(x-310)<40&&abs(z+186)<18||abs(x-470)<27&&abs(z+186)<16)return false
   if(onLibrarySquare(x,z)){
     const [u,v]=libraryLocal(x,z)
@@ -601,6 +663,8 @@ function free(x,z){
 // Views start on map nodes and face the next node, so the user can head
 // straight along the climb. These are walking starts, not new map POIs.
 const hillStarts={
+  'mingyuan-steps':{spot:0,foot:[0,234,0],pitch:-.16},
+  'qiu-steps':{spot:peachIndex,foot:[...softwareSchool.front(0,-3.8),softwareSchool.a+PI],pitch:.135},
   uphill:{spot:1,road:200,node:6,step:1,pitch:.003},
   downhill:{spot:7,road:200,node:13,step:-1,pitch:.081},
   ridge:{spot:7,road:30,node:38,step:1,pitch:.055}
@@ -609,17 +673,30 @@ let hillWalk=null,startHeight=0
 function startHill(key){
   if(modal.open)modal.close()
   fieldView=0
+  yardView=false
   const hill=hillStarts[key]
   go(hill.spot,true)
   walkMode(true,true,false,hill)
 }
-function visitPeach(instant=false){
+function visitPeach(instant=false,insideYard=false){
   if(modal.open)modal.close()
+  yardView=insideYard
   const summer=campusSeason.value===1
-  pauseSun();studio.season(summer?1:0);setMinute(summer?615:889)
+  pauseSun();studio.season(summer?1:0);setMinute(insideYard?857:summer?615:889)
   go(peachIndex,instant)
 }
 $('findPeach').onclick=()=>visitPeach()
+$('yardView').onclick=()=>{yardView=!yardView;go(peachIndex)}
+$('toGarden').onclick=()=>go(active===3?gardenIndex:3)
+$('greenSpot').onclick=()=>go(active===parkIndex?glassIndex:parkIndex)
+$('skySpot').onclick=()=>{
+  if(active===observatoryIndex){
+    if(light.axis.y<.1){pauseSun();setMinute(872)}
+    go(dialIndex)
+  }else go(active===dialIndex?stationIndex:observatoryIndex)
+}
+$('qiuSteps').onclick=()=>startHill('qiu-steps')
+$('mingSteps').onclick=()=>startHill('mingyuan-steps')
 function visitRoses(instant=false){
   if(modal.open)modal.close()
   pauseSun();studio.season(0);setMinute(roseGarden.bloomTime)
@@ -630,16 +707,42 @@ $('findRoses').onclick=()=>visitRoses()
 for(const button of $('slopes').querySelectorAll('[data-hill]'))button.onclick=()=>startHill(button.dataset.hill)
 function showGrade(x,z,yaw){
   const dx=sin(yaw)*5,dz=cos(yaw)*5
-  const rise=ground(x-dx,z-dz)-ground(x+dx,z+dz)
+  const surface=hillWalk.foot?floorAt:ground
+  const rise=surface(x-dx,z-dz)-surface(x+dx,z+dz)
   const grade=Math.round(10*abs(rise))
-  const delta=Math.round((ground(x,z)-startHeight)*10)/10
+  const delta=Math.round((surface(x,z)-startHeight)*10)/10
   const panel=$('grade')
   panel.firstElementChild.textContent=grade?(rise>0?'上坡':'下坡')+' 约 '+grade+'%':'平缓路段'
+  if(hillWalk===hillStarts['mingyuan-steps']){
+    const n=mingyuanSteps.level(x,z)
+    if(n!==null){
+      panel.firstElementChild.textContent=(n===285?'明远楼前':'礼仪轴')+' · '+n+' / 285 级'
+      if(n===190&&abs(x)<33){
+        panel.lastElementChild.textContent=z>=90?'沿平台向左或右转，再登 95 级':'回到喷泉前的平台，从两侧上楼'
+        return
+      }
+    }
+  }else if(hillWalk.foot){
+    const [u,v]=softwareSchool.local(x,z)
+    if(abs(u)<9.5&&v>=-5&&v<141){
+      const down=cos(yaw-softwareSchool.a)<0
+      const goal=down?'楸苑 7 幢':'软件学院'
+      const remaining=Math.round(down?qiuWalk.threshold-v:v+4)
+      panel.firstElementChild.textContent=remaining>1?goal+' · 约 '+remaining+' 米':goal+' · 楼前'
+    }
+  }
   panel.lastElementChild.textContent='相对起点 '+(delta>0?'+':'')+delta.toFixed(1)+' 米'
 }
-function walkMode(on,restore=true,enterPool=false,hill=null){
+let shoreStart=null
+function walkMode(on,restore=true,enterPool=false,hill=null,shore=null){
+  if(drone.active)drone.exit()
+  shoreStart=shore
   building?.enter(null)
   building=null
+  $('lakeStops').hidden=!on||hill!==null||active!==3&&active!==gardenIndex
+  if(!$('lakeStops').hidden){
+    for(const b of $('lakeStops').children)b.setAttribute('aria-pressed',String(b.dataset.lake===(shore??(active===gardenIndex?'garden':''))))
+  }
   $('reading').hidden=true
   $('rooms').hidden=true
   sportsHall.enter(null)
@@ -653,15 +756,22 @@ function walkMode(on,restore=true,enterPool=false,hill=null){
   camera.fov=on?68:43
   camera.updateProjectionMatrix()
   if(on){
-    let [x,z,a]=indoor?[-1038.5,-82.95,.608]:fieldView?yunshan.walk:spots[active].foot
+    const spot=currentSpot(active)
+    let [x,z,a]=indoor?[-1038.5,-82.95,.608]:fieldView?yunshan.walk:spot.foot
+    if(shore)[x,z,a]=zehuTrail.stops[shore]
     if(hillWalk){
-      const {road,node,step}=hillWalk,line=campusRoads[road][1]
-      const [u,v]=line[node+step]
-      ;[x,z]=line[node]
-      a=Math.atan2(x-u,z-v)
-      startHeight=ground(x,z)
+      if(hillWalk.foot){
+        [x,z,a]=hillWalk.foot
+        startHeight=floorAt(x,z)
+      }else{
+        const {road,node,step}=hillWalk,line=campusRoads[road][1]
+        const [u,v]=line[node+step]
+        ;[x,z]=line[node]
+        a=Math.atan2(x-u,z-v)
+        startHeight=ground(x,z)
+      }
     }
-    state.target.set(x,floorAt(x,z)+1.86,z);state.yaw=a;state.pitch=indoor?-.006:hillWalk?.pitch??spots[active].look??[-.14,-.065,-.48,.06,-.18,-.11,-.03,.025,-.065][active];state.r=0
+    state.target.set(x,floorAt(x,z)+1.86,z);state.yaw=a;state.pitch=indoor?-.006:zehuTrail.stops[shore]?.[3]??hillWalk?.pitch??spot.look??[-.14,-.065,-.48,.06,-.18,-.11,-.03,.025,-.065][active];state.r=0
     if(fieldView)state.pitch=-.087
   }else if(restore)go(active,true)
   redraw()
@@ -712,8 +822,15 @@ function enterCourt(name){
 $('gymEnter').onclick=()=>enterCourt('basketball')
 for(const button of $('courts').children)button.onclick=()=>enterCourt(button.dataset.court)
 $('indoor').onclick=()=>walkMode(true,true,true)
+function lakeStop(name){
+  const index=name==='garden'?gardenIndex:3
+  if(active!==index)go(index,true)
+  walkMode(true,true,false,null,name)
+}
+for(const b of $('lakeStops').children)b.onclick=()=>lakeStop(b.dataset.lake)
 $('walk').onclick=()=>walkMode(true);$('exitWalk').onclick=()=>walkMode(false)
 function motion(dt){
+  if(drone.active)return drone.move(dt)
   let x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+joy.x
   let z=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0)+joy.y
   const ease=reduced?1:1-exp(-dt*17)
@@ -722,6 +839,7 @@ function motion(dt){
   if(!z&&abs(velocity.z)<.022)velocity.z=0
   x=velocity.x;z=velocity.z
   if(!x&&!z)return false
+  studio.follow=null
   const dv=(walking?7:state.r*.48)*dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?2.6:1)/max(1,hypot(x,z))
   if(walking){
     const u=state.target,dx=(x*cos(state.yaw)+z*sin(state.yaw))*dv,dz=(z*cos(state.yaw)-x*sin(state.yaw))*dv
@@ -768,20 +886,30 @@ addEventListener('keydown',e=>{
   }
   if(e.code==='KeyF'&&active===4&&!e.repeat){$('spray').click();return}
   if(e.code==='KeyP'&&!e.repeat){toggleRain();return}
-  if(e.code==='KeyE'&&!e.repeat){toggleLamps();return}
   if(e.target.type==='range'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
+  if(e.code==='KeyV'&&!walking&&!studio.open){
+    if(!e.repeat){if(drone.active)drone.exit();else drone.enter()}
+    return
+  }
+  if(drone.active&&drone.key(e))return
+  if(e.code==='KeyE'&&!e.repeat){toggleLamps();return}
   if(e.key==='Escape'){pauseSun();if(walking)walkMode(false);else interrupt();return}
   if(!walking&&['ArrowRight','ArrowLeft'].includes(e.key)){if(!e.repeat)step(e.key==='ArrowRight'?1:-1);return}
-  if(e.code==='KeyR'){if(building)enterRoom(building.name);else if(sportsHall.name)enterCourt(sportsHall.name);else if(walking)walkMode(true,true,indoor,hillWalk);else go(active);return}
+  if(e.code==='KeyR'){if(building)enterRoom(building.name);else if(sportsHall.name)enterCourt(sportsHall.name);else if(walking)walkMode(true,true,indoor,hillWalk,shoreStart);else go(active);return}
   if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(e.code)){
     e.preventDefault();interrupt();keys.add(e.code);redraw()
   }
 })
 addEventListener('keyup',e=>keys.delete(e.code))
-addEventListener('blur',()=>{keys.clear();pointers.clear();velocity.x=velocity.z=0;releaseStick()})
+function resetControls(){
+  if(drone.active)drone.resetInput()
+  else{keys.clear();pointers.clear();velocity.x=velocity.z=0;releaseStick()}
+}
+addEventListener('blur',resetControls)
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-220,220)*.00125))},{passive:false})
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
+  studio.follow=null
   if(document.activeElement.matches('input,select,button'))document.activeElement.blur()
   interrupt();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
 }
@@ -789,7 +917,8 @@ canvas.onpointermove=e=>{
   const p=pointers.get(e.pointerId)
   if(!p)return
   const dx=e.clientX-p.x,dy=e.clientY-p.y
-  if(pointers.size===2&&!walking){
+  if(drone.active)drone.look(-dx*.004,dy*.004)
+  else if(pointers.size===2&&!walking){
     const o=Array.from(pointers.values()).find(v=>v!==p)
     const a=hypot(o.x-p.x,o.y-p.y),b=hypot(o.x-e.clientX,o.y-e.clientY)
     if(a>8&&b>8)zoom(a/b)
@@ -820,7 +949,7 @@ stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);updateStick(e)}
 stick.onpointermove=updateStick;stick.onlostpointercapture=releaseStick
 function drawCamera(){
   const {target,yaw,pitch,r}=state
-  if(walking){
+  if(walking||drone.active){
     if(hillWalk)showGrade(target.x,target.z,yaw)
     camera.position.copy(target)
     camera.rotation.order='YXZ';camera.rotation.set(-pitch,yaw,0)
@@ -835,9 +964,10 @@ function drawCamera(){
   scene.fog.density=mix(light.density,.000163,smooth(280,1320,r))
   lakeMaterial.uniforms.density.value=scene.fog.density
   sky.position.copy(camera.position);camera.updateMatrixWorld()
-  const size=indoor?60:active===9&&r<175?82:r>500?max(400,r*.64):walking?103:max(139,r*.81)
-  if(!shadowSize||!travel&&(hypot(target.x-shadowX,target.z-shadowZ)>size*.34||size>shadowSize*1.5||size<shadowSize*.64)){
-    shadows(target.x,target.z,size)
+  const close=!!detailView&&!walking&&!drone.active&&quality!=='eco'&&!resources.constrained&&r<24
+  const size=drone.active?230:close?clamp(r*5,28,102):indoor?60:active===9&&r<175?82:r>500?max(400,r*.64):walking?103:max(139,r*.81)
+  if(!shadowSize||!travel&&(close!==(shadowY!==null)||hypot(target.x-shadowX,target.z-shadowZ)>size*.34||size>shadowSize*1.5||size<shadowSize*.64)){
+    shadows(target.x,target.z,size,close?target.y:null)
   }
 }
 function redraw(){
@@ -850,7 +980,7 @@ document.addEventListener('visibilitychange',()=>{
     hiddenSince=performance.now()
     if(raf)cancelAnimationFrame(raf)
     raf=0;clearTimeout(waterTimer)
-    keys.clear();pointers.clear();velocity.x=velocity.z=0;releaseStick()
+    resetControls()
     resources.idle()
   }else{
     const pause=performance.now()-hiddenSince
@@ -867,10 +997,11 @@ function tick(now){
     state.r<236&&state.target.distanceToSquared(fountainCenter)<180*180
   const meadow=fieldView&&!reduced&&!resources.constrained&&quality!=='eco'&&state.r<180
   const transit=!reduced&&!resources.constrained&&quality!=='eco'&&northShuttle.near(camera.position)
+  const students=!reduced&&!resources.constrained&&quality!=='eco'&&campusLife.near(camera.position)
   const raining=campusWeather.playing&&(!reduced||campusWeather.mode==='clearing')
-  const live=studio.open?studio.live:!modal.open&&!sportsHall.name&&!building&&(spraying||meadow||waveMotion||transit||raining)
-  const fps=lapse||lampFade?min(resources.frameLimit,quality==='eco'?10:16):resources.frameLimit
-  if(wasMoving&&now-prevFrame<1000/fps-1.1){
+  const windCups=!reduced&&!resources.constrained&&quality!=='eco'&&weatherStation.near(camera.position)
+  const live=studio.open?studio.live:!modal.open&&!sportsHall.name&&!building&&(spraying||meadow||waveMotion||transit||students||raining||windCups)
+  if(wasMoving&&prevFrame&&!resources.due(now)){
     raf=requestAnimationFrame(tick);return
   }
   const elapsed=prevFrame?min(.35,(now-prevFrame)/1000):0
@@ -921,10 +1052,11 @@ function tick(now){
   else if(automatic){
     waterTimer=setTimeout(redraw,max(40,rideStart+7800-performance.now()))
   }else if(live){
-    waterTimer=setTimeout(redraw,quality==='eco'||resources.constrained?raining?96:300:raining?32:spraying||meadow||transit?55:130)
+    waterTimer=setTimeout(redraw,quality==='eco'||resources.constrained?raining?96:300:raining||students?32:spraying||meadow||transit||windCups?55:130)
   }
 }
 function renderCampus(moving){
+  if(studio.follow)campusLife.track(studio.follow,state)
   drawCamera()
   const interior=building??sportsHall
   if(interior.name){
@@ -939,7 +1071,10 @@ function renderCampus(moving){
   updatePlantLOD(camera,moving,quality)
   peachWalk.update(camera.position)
   northShuttle.update(camera.position,breezeTime.value)
+  weatherStation.update(camera,breezeTime.value)
+  qinghePlants.update(camera.position)
   updatePedestrianLOD(camera.position)
+  campusLife.update(camera.position)
   showBeds(camera.position,moving)
   roseGarden.update(camera.position)
   yunshan.update(camera.position)
@@ -957,6 +1092,7 @@ function renderCampus(moving){
 modal.addEventListener('close',redraw)
 function sizeBuffers(){
   fineDetail.value=quality==='fine'&&!resources.constrained
+  schoolFinish.setDetail(fineDetail.value)
   brickFinish.setQuality(quality)
   const {width,height}=studio.open?studio.frame:{width:innerWidth,height:innerHeight}
   const ratio=resources.pixelRatio(width,height,devicePixelRatio)
@@ -966,7 +1102,7 @@ function sizeBuffers(){
   if(size!==shadow.mapSize.x){
     shadow.map?.dispose();shadow.map=null
     shadow.mapSize.setScalar(size);renderer.shadowMap.needsUpdate=true
-    if(shadowSize)shadows(shadowX,shadowZ,shadowSize)
+    if(shadowSize)shadows(shadowX,shadowZ,shadowSize,shadowY)
   }
 }
 function resize(){
@@ -974,27 +1110,32 @@ function resize(){
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
   sizeBuffers()
-  if(!walking){travel=null;applyState(bookmark(active));turn=state.yaw}
+  if(!walking&&!drone.active){travel=null;applyState(bookmark(active));turn=state.yaw}
   redraw()
 }
 build()
 campusWeather.init()
 campusAudio.init()
 studio.init()
+drone.init()
 paintMap()
 resize()
 const entryView={'#peach':peachIndex,'#roses':roseIndex,'#west-track':spots.findIndex(s=>s.name==='呈西体育场'),'#east-track':6,'#library':4,'#fountain':4,'#east':8,'#gym':9,'#gate':10,'#map':count,'#lake':3,'#main':0,'#sunset':3,'#lanterns':3}
+entryView['#software-yard']=peachIndex
 for(const site of diningSites)entryView['#'+site.key]=spots.findIndex(s=>s.name===site.name)
 spots.forEach((spot,i)=>{
+  if(spot.key)entryView['#'+spot.key]=i
   if(spot.gate)entryView['#gate-'+spot.gate.key]=i
 })
 function startView(instant){
   const shot=location.hash.startsWith('#photo/')?location.hash.slice(7):''
   const preset=Object.hasOwn(studio.routes,shot)
   const hill=location.hash.slice(1)
+  const flight=['drone','drone-night','cruise'].includes(hill)
+  const shore=Object.hasOwn(zehuTrail.stops,hill)&&hill!=='garden'
   const court=Object.hasOwn(sportsHall.plans,hill)
   const room=Object.hasOwn(softwareInterior.plans,hill)||Object.hasOwn(libraryInterior.plans,hill)
-  if(!instant&&!preset&&!court&&!room&&hill!=='lavender'&&!Object.hasOwn(hillStarts,hill)&&!Object.hasOwn(entryView,location.hash))return
+  if(!instant&&!flight&&!preset&&!shore&&!court&&!room&&hill!=='lavender'&&!Object.hasOwn(hillStarts,hill)&&!Object.hasOwn(entryView,location.hash))return
   if(studio.busy)return
   if($('proof').open)$('proof').close()
   if(modal.open)modal.close()
@@ -1004,9 +1145,14 @@ function startView(instant){
     return
   }
   if(studio.open)studio.toggle()
+  if(flight){
+    go(0,true);setLight(0);drone.enter(hill)
+    return
+  }
+  if(shore){pauseSun();setMinute(studio.routes[hill][1]);lakeStop(hill);return}
   if(room){go(studio.routes[hill][0],true);pauseSun();setMinute(studio.routes[hill][1]);enterRoom(hill);return}
   if(court){go(9,true);pauseSun();setMinute(studio.routes[hill][1]);enterCourt(hill);return}
-  if(location.hash==='#peach'){visitPeach(instant);return}
+  if(entryView[location.hash]===peachIndex){visitPeach(instant,hill==='software-yard');return}
   if(location.hash==='#roses'){visitRoses(instant);return}
   if(hill==='lavender'){visitField(instant);return}
   if(Object.hasOwn(hillStarts,hill)){
@@ -1014,7 +1160,11 @@ function startView(instant){
   }
   lakeClose=['#sunset','#lanterns'].includes(location.hash)
   fountainClose=location.hash==='#fountain'
-  if(fountainClose||location.hash==='#library'){pauseSun();setMinute(968)}
+  if(hill==='wancui'){pauseSun();setMinute(910)}
+  else if(hill==='qinghe'||hill==='greenhouse'){pauseSun();setMinute(hill==='qinghe'?888:838)}
+  else if(hill==='museum'||hill==='weather-station'){pauseSun();setMinute(hill==='museum'?944:855)}
+  else if(hill==='observatory'||hill==='sundial'){pauseSun();setMinute(hill==='sundial'?872:945)}
+  else if(fountainClose||location.hash==='#library'){pauseSun();setMinute(968)}
   else if(spots[entryView[location.hash]]?.gate){pauseSun();setMinute(spots[entryView[location.hash]].gate.time)}
   else if(['dining','dorm','ball'].includes(spots[entryView[location.hash]]?.type)){pauseSun();setMinute(873)}
   else if(instant||lakeClose)setLight(location.hash==='#sunset'?1:2)

@@ -25,6 +25,7 @@
     <div class="campus">呈贡校区<small>CHENGGONG CAMPUS</small></div>
   </div>
   <nav>
+    <button id="droneEntry" class="glass" data-icon="drone" title="无人机飞行（V）"><span>无人机</span></button>
     <button id="photoEntry" class="glass" data-icon="camera" title="打开四季相机（C）"><span>四季相机</span></button>
     <div class="sunControls">
     <div class="switch glass" aria-label="切换时间">
@@ -38,7 +39,7 @@
       <input id="sunTime" type="range" min="510" max="1200" step="1" value="1155" aria-label="模拟时刻" title="拖动调整时间">
       <button id="rain" data-icon="rain" title="天气 · 按 P 快速切换干湿" aria-controls="weatherPanel" aria-expanded="false" aria-pressed="false"></button>
       <button data-sound data-icon="speaker" aria-pressed="false" title="开启环境音（M）"></button>
-      <button id="lamps" data-icon="lamp" title="切换校园灯光（E）"><span>点灯</span></button>
+      <button id="lamps" data-icon="lamp" title="切换校园灯光（非飞行时可按 E）"><span>点灯</span></button>
     </div>
     </div>
     <button id="quality" class="glass" data-icon="tune" title="画质与性能"><span>画质</span></button>
@@ -62,6 +63,10 @@
     <h1 id="spot">东门体育馆</h1>
     <button id="prev" title="上一个地标" data-icon="prev"></button>
     <button id="next" title="下一个地标" data-icon="next"></button>
+    <button id="yardView" hidden>看内院</button>
+    <button id="toGarden" hidden>晚翠园</button>
+    <button id="skySpot" hidden>天文台</button>
+    <button id="greenSpot" hidden>弧形温室</button>
   </div>
   <p id="story"></p>
   <div class="commands">
@@ -71,6 +76,8 @@
     <button id="fieldView" data-icon="lavender" hidden>云山花海</button>
     <button id="fountainView" data-icon="water" hidden>喷泉近景</button>
     <button id="libraryEnter" data-icon="book" hidden>进入馆内</button>
+    <button id="mingSteps" data-icon="hill" hidden>登 285 级长阶</button>
+    <button id="qiuSteps" data-icon="hill" hidden>楸苑长阶</button>
     <button id="schoolEnter" data-icon="walk" hidden>进入学院</button>
     <button id="gymEnter" data-icon="gym" hidden>进入球馆</button>
     <button id="gymView" data-icon="gym" hidden>转角视角</button>
@@ -83,10 +90,35 @@
   <canvas id="map" width="540" height="364"></canvas>
   <span class="mapname" data-icon="map">校园地图</span><span class="expand" data-icon="expand"></span>
 </button>
+<section id="droneUI" aria-label="无人机飞行" hidden>
+  <div id="telemetry">
+    <div><span data-icon="drone" id="flightMode">自由飞行</span><span id="flightHeading"></span></div>
+    <div>离地 <b id="flightHeight"></b> m <i></i> 速度 <b id="flightSpeed"></b> m/s</div>
+  </div>
+  <div id="flightLift">
+    <button id="ascend" title="上升（E）" data-icon="up"></button>
+    <button id="descend" title="下降（Q）" data-icon="down"></button>
+  </div>
+  <div id="flightDock">
+    <div id="flightHint">W A S D 移动　·　Q 降 E 升　·　Shift 加速　·　拖动环顾</div>
+    <div id="flightBar">
+      <button id="cruise" aria-pressed="false"></button>
+      <button id="stargaze"></button>
+      <button id="flightHome" data-icon="focus" title="回到起飞点（R）">复位</button>
+      <button id="exitFlight" data-icon="back" title="退出飞行（Esc）">退出</button>
+    </div>
+  </div>
+</section>
 <div id="walkUI" hidden>
   <div id="stick"><div></div></div>
   <div id="walkHint">W A S D 移动　·　拖动环顾</div>
   <div id="grade" hidden><b></b><span></span></div>
+  <div id="lakeStops" role="group" aria-label="泽湖步行起点" hidden>
+    <button data-lake="grove">院士林</button>
+    <button data-lake="cascade">叠水</button>
+    <button data-lake="steles">碑廊</button>
+    <button data-lake="garden">晚翠园</button>
+  </div>
   <div id="reading" role="group" aria-label="图书馆室内（模拟布局）" hidden>
     <button data-room="library-hall">中庭</button>
     <button data-room="library-stacks">书库</button>
@@ -116,12 +148,21 @@
           <option value="lavender">云山 · 盛夏薰衣草</option>
           <option value="yunshan">云山 · 春日钟楼</option>
           <option value="lavender-dusk">云山 · 花海落日</option>
+          <option value="qiu-down">软院长阶 · 去楸苑 7 幢</option>
+          <option value="qiu-up">软院长阶 · 回望院门</option>
+          <option value="qiu-seven">楸苑 7 幢 · 楼前</option>
           <option value="peach">软件学院 · 桃花映门</option>
           <option value="peach-summer">软件学院 · 初夏花径</option>
           <option value="peach-lake">泽湖 · 桃柳相映</option>
           <option value="roses">玫瑰园 · 四月花田</option>
           <option value="lake">泽湖 · 暮色归鸟</option>
           <option value="spring">明远楼 · 春日长阶</option>
+          <option value="ming-axis">明远楼 · 林荫长阶</option>
+          <option value="ming-stone">明远楼 · 石阶与扶手</option>
+          <option value="ming-pool">明远楼 · 校训墙暮色</option>
+          <option value="class-steps">明远楼 · 拾级而上</option>
+          <option value="class-pair">明远楼 · 课间同行</option>
+          <option value="class-cycle">北门 · 林荫骑行</option>
           <option value="brick">明远楼 · 红砖窗景</option>
           <option value="study">明远楼 · 夜读灯影</option>
           <option value="eaves">明远楼 · 陶瓦屋脊</option>
@@ -141,8 +182,38 @@
           <option value="dusk">东门体育馆 · 雨后暮色</option>
           <option value="rain">东门体育馆 · 门厅雨夜</option>
         </optgroup>
+        <optgroup label="泽湖漫步">
+          <option value="grove">院士林 · 枫林入口</option>
+          <option value="grove-dusk">院士林 · 临水平台</option>
+          <option value="cascade">泽湖 · 四级叠水</option>
+          <option value="steles">东陆碑廊 · 林间小路</option>
+          <option value="moon-gate">晚翠园 · 月亮门</option>
+          <option value="stage">晚翠园 · 古色今香</option>
+          <option value="gallery">晚翠园 · 花窗回廊</option>
+          <option value="stage-night">晚翠园 · 戏台掌灯</option>
+        </optgroup>
+        <optgroup label="青禾与温室">
+          <option value="qinghe">青禾生态园 · 棚区全景</option>
+          <option value="nursery">青禾生态园 · 育苗棚</option>
+          <option value="greenhouse">弧形温室 · 双翼采光顶</option>
+          <option value="glass-beds">弧形温室 · 花畦</option>
+          <option value="palm-hall">弧形温室 · 扇形大厅</option>
+        </optgroup>
         <optgroup label="建筑与街道">
+          <option value="museum">校史馆 · 玻璃门厅</option>
+          <option value="museum-hall">校史馆 · 采光长廊</option>
+          <option value="museum-court">校史馆 · 三角内院</option>
+          <option value="weather-station">云山 · 大气观测场</option>
+          <option value="visibility">云山 · 能见度仪</option>
           <option value="software">软件学院 · 正面全景</option>
+          <option value="observatory">云大天文台 · 正门</option>
+          <option value="observatory-night">云大天文台 · 开穹观星</option>
+          <option value="sundial">太阳历广场 · 日晷</option>
+          <option value="software-roof">软件学院 · 屋顶与内院</option>
+          <option value="software-arch">软件学院 · 林间后阶</option>
+          <option value="software-link">软件学院 · 连廊下</option>
+          <option value="software-window">软件学院 · 拱窗映春</option>
+          <option value="software-brick">软件学院 · 午后砖墙</option>
           <option value="software-lobby">软件学院 · 大厅</option>
           <option value="software-garden">软件学院 · 隔窗望春</option>
           <option value="software-class">软件学院 · 多媒体教室</option>
@@ -279,7 +350,9 @@
     <p>点右侧绿色图标可在两馆之间切换。点「进入泳馆」走到池边。选「东门体育馆」后，点「转角视角」查看侧墙题字，点「正面视角」回到门厅前。</p>
     <dl>
       <dt>取景</dt><dd>按 C 打开四季相机，点顶部地名选择推荐机位。切换季节和镜头，按 G 显示构图线，点快门预览并保存。四季组照会在同一机位拍下春晨、夏午、秋夕和冬夜。在预览中选「滑动对照」，可选两张并拖动分界线。</dd>
-      <dt>光影</dt><dd>点时钟旁的播放键，观看从夕照到亮灯的变化。拖动时间条微调，按 E 或点灯泡开关校园灯光。调整时间后恢复自动亮灯。</dd>
+      <dt>无人机</dt><dd>点「无人机」或按 V 起飞，W A S D 平移，E 上升、Q 下降，Shift 加速。拖动或用方向键环顾，滚轮调高度。触屏可用左下摇杆和右侧升降键。空格开关自动巡航，移动可接管。按 R 回到起飞点，Esc 退出。</dd>
+      <dt>星空</dt><dd>飞行中点「观星」切到晴夜并仰望星空，点「俯瞰」调回航拍角度。按 C 可在空中取景。</dd>
+      <dt>光影</dt><dd>点时钟旁的播放键，观看从夕照到亮灯的变化。拖动时间条微调，点灯泡开关校园灯光。非飞行时也可按 E 切换灯光。调整时间后恢复自动亮灯。</dd>
       <dt>环境音</dt><dd>点雨云旁的扬声器或按 M 开关声音，在「画质」中调节音量。转身听喷泉与接驳车的方向，切换天气听雨声变化。</dd>
       <dt>泽湖</dt><dd>在「地标导览」选择泽湖，点「湖畔观景」从水面看夕照与亭灯。再点「空中俯瞰」返回。</dd>
       <dt>玫瑰园</dt><dd>点击「地标导览」顶部的「玫瑰园」回到春季花期。点「花田近景」看花瓣，或选「步行探索」走入园中小路。</dd>
@@ -311,6 +384,7 @@
 <script src="runtime/brick-maps.js"></script>
 <script src="runtime/granite-maps.js"></script>
 <script src="scene.js"></script>
+<script src="mingyuan-steps.js"></script>
 <script src="weather.js"></script>
 <script src="hall.js"></script>
 <script src="brick.js"></script>
@@ -327,19 +401,33 @@
 <script src="indoor-parts.js"></script>
 <script src="gym-interior.js"></script>
 <script src="library.js"></script>
+<script src="cyclist.js"></script>
+<script src="campus-life.js"></script>
 <script src="dining.js"></script>
 <script src="grounds.js"></script>
 <script src="rose-garden.js"></script>
 <script src="yunshan.js"></script>
+<script src="wancui.js"></script>
+<script src="zehu-trail.js"></script>
 <script src="lake-life.js"></script>
 <script src="shuttle.js"></script>
 <script src="runtime/bird-call.js"></script>
 <script src="ambience.js"></script>
+<script src="software-yard.js"></script>
+<script src="software-finish.js"></script>
 <script src="software.js"></script>
+<script src="observatory.js"></script>
+<script src="museum.js"></script>
+<script src="weather-station.js"></script>
+<script src="qinghe-plants.js"></script>
+<script src="qinghe.js"></script>
 <script src="library-interior.js"></script>
+<script src="qiu-walk.js"></script>
+<script src="courts.js"></script>
 <script src="software-interior.js"></script>
 <script src="peach.js"></script>
 <script src="photo.js"></script>
+<script src="drone.js"></script>
 <script src="explore.js"></script>
 </body>
 </html>

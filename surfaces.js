@@ -115,7 +115,7 @@ const wallWash=`
     vec2 a=abs(w.xz);
     if(a.x<91.&&a.y<52.){
       float h=w.y;
-      if(w.z>42.&&abs(h+5.)<6.&&a.x<46.){
+      if(w.z>42.&&abs(h+5.)<6.&&a.x<32.){
         float band=fall((w.z-43.5)*1.12);
         return band*(.14+.13*fall((h+1.)*.47))*(.73+.27*cos(w.x*.72));
       }
@@ -237,6 +237,7 @@ function pavementFinish(material){
       diffuseColor.rgb*=.93+tint*.14+dot(grit-.5,vec3(.27,.18,.14))-.32*seam;
     `)
     pathLighting(shader,'pathP')
+    schoolFinish.contact(shader,'pathP')
   }
 }
 // A separate sampler keeps oblique brickwork sharp without multiplying the
@@ -296,8 +297,8 @@ const brickRelief=`
   }
   // Return tangent slopes and a roughness multiplier. Runoff is strongest
   // under projecting ledges and over the bottom courses of exposed walls.
-  vec3 firedBrick(inout vec3 base,vec2 uv,vec2 size,vec3 axis,vec3 eye,float runoff){
-    vec3 finish=vec3(0.,0.,1.);
+  vec4 firedBrick(inout vec3 base,vec2 uv,vec2 size,vec3 axis,vec3 eye,float runoff){
+    vec4 finish=vec4(0.,0.,1.,1.);
     vec2 px=fwidth(uv);
     #if __VERSION__ >= 300
       if(brickReady)finish=scannedBrick(base,uv,size,axis,eye,px);
@@ -468,7 +469,7 @@ function naturalFinish(material,isSoil=false){
       vec4 a=texture2D(grain,uv*.112);
       vec4 b=texture2D(grain,uv*.024);
       vec3 dc=diffuseColor.rgb;
-      vec3 relief=vec3(0.,0.,1.);
+      vec4 relief=vec4(0.,0.,1.,1.);
       float variation=dot(a-.5,vec4(.19,.10,.09,.08))+dot(b-.5,vec4(.09,.06,.057,.052));
       float unit=max(fwidth(uv.x),fwidth(uv.y));
       if(!vertical && dc.r>dc.g*1.85 && dc.r>.26 && n.y>.64 && (n.y<.999||surfaceP.y>10.)){
@@ -566,7 +567,8 @@ function naturalFinish(material,isSoil=false){
     `
     const seasonUniform=isSoil?'uniform sampler2D plantCover; uniform float campusSeason;\n':''
     shader.fragmentShader=seasonUniform+'varying vec3 surfaceP;\nuniform sampler2D grain,contactMask;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+(isSoil?terrain:architecture))
-    pathLighting(shader,'surfaceP',isSoil?'plantShade':'1.')
+    pathLighting(shader,'surfaceP',isSoil?'plantShade':'relief.w')
+    if(isSoil||material.vertexColors)schoolFinish.contact(shader,'surfaceP')
     if(isSoil)shader.uniforms.plantCover={value:flowerCover.map}
     else{
       brickFinish.bind(shader)
@@ -599,7 +601,9 @@ function settleGround(){
   for(const f of footprints){
     soil.save();soil.translate(f.x,f.z);soil.rotate(-f.a)
     soil.shadowBlur=8;soil.shadowColor='#132813';soil.fillStyle='#35422e'
-    soil.fillRect(-f.w/2,-f.d/2,f.w,f.d);soil.restore()
+    if(f.radius){soil.beginPath();soil.arc(0,0,f.radius,0,TAU);soil.fill()}
+    else soil.fillRect(-f.w/2,-f.d/2,f.w,f.d)
+    soil.restore()
   }
   flowerCover.map.needsUpdate=true
   terrainMap.needsUpdate=true

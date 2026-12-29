@@ -171,42 +171,32 @@ function mingyuan(){
   portico(0,5.39,17.48,30.5,23.35,6)
   stairs(0,5.4,30,19,31.2,5.4,26,true)
   // Forecourt, motto wall, paired stairs and fountain
-  box(paving,0,-.5,30.7,173,1,24.8,0,stoneFinish)
+  box(paving,0,-.5,30.65,173,1,24.7,0,stoneFinish)
   for(let i=-41;i<=41;i++)box(0xc5baaa,i*2,0,36,.038,.02,13)
   for(let i=0;i<6;i++)box(0xc5baaa,0,0,31+i*2,170,.025,.046)
-  box(0xe3d9c9,0,-5.53,36.5,91,11.1,14)
-  box(plaster,0,.17,43.38,91.6,.47,1.37)
-  box(coping,0,-10.75,43.94,92,.79,2.2)
-  for(let i=-22;i<=22;i++)box(0xcfc1af,i*2,-5.3,43.51,.033,10,.03)
-  sign('会泽百家　至公天下',0,-4.43,43.65,67,5.16,'#363a38')
+  box(0xe3d9c9,0,-5.56,36.5,64,11.1,14,0,stoneFinish)
+  cutBlock(plaster,0,.17,43.38,64.6,.47,1.37)
+  box(coping,0,-10.75,43.94,64,.79,2.2)
+  for(let i=-15;i<=15;i++)box(0xb9ae9b,i*2,-5.3,43.51,.025,10,.03)
+  sign('会泽百家　至公天下',0,-4.21,43.57,51,5.6,'#343732','serif',4096)
+  mingyuanSteps.build()
   for(const s of sides){
-    stairs(s*65.4,0,39,43,89,11,57,true)
-    for(const z of [58,73])box(0xc0b8ac,s*65.4,ground(65,z)+.02,z,39,.25,1.05)
-    box(granite,s*44.8,-10.94,66,1.8,.46,44)
-    for(let i=0;i<46;i++){
-      const z=43.5+i, top=ground(45,z)
-      box(0xd5ccb9,s*45,top/2-5.6,z,1.19,11.1+top,1)
-    }
     for(let i=0;i<22;i++){
-      const x=s*(2*i+1),z=49+5*smooth(0,32,abs(x))
-      box(coping,x,-9.42,z-4.1,2.06,3.34,9.6)
-      box(0x578737,x,-7.3,z-3.8,2.1,1.2,9.3)
+      const a=s*i*32/22,b=s*(i+1)*32/22,x=(a+b)/2,z=mingyuanSteps.planter(x)
+      const u=mingyuanSteps.planter(a),v=mingyuanSteps.planter(b)
+      box(0x48462b,x,-9.76,(z+43)/2,1.46,2.87,z-43)
+      beam(0x938a78,[a,-9.58,u],[b,-9.58,v],.73,2.88)
+      beam(0xd7cbb7,[a,-8.12,u],[b,-8.12,v],.84,.19)
       for(let j=0;j<4;j++){
-        const tint=rgb(pick([0x8e9d3a,0xb1b855,0x698538]))
-        campusPlants.shrub(x+range(-1,1),-6.65,z-j*2.1,1.44,tint)
+        const tint=rgb(pick(j===0?[0x87933a,0x9eae49,0x889348]:[0x527038,0x466637,0x425b31]))
+        campusPlants.shrub(x+range(-.38,.38),-7.94+.21*j,mix(z-1,44.5,j/3),1.03+j*.13,tint)
       }
     }
   }
-  box(paving,0,-11.48,76.1,89,1,64,0,stoneFinish)
-  box(paving,0,-11.44,98.8,171,.98,19,0,stoneFinish)
-  for(const [r,h,c] of [[22,-10.62,granite],[21.6,-10.28,ivory]])disc(c,0,h,78,r,.36,r*.425)
   courtyardFountain()
-  stairs(0,-11,65,108,158,9,61,true)
-  box(paving,0,-20.28,165,85,.78,14.5,0,stoneFinish)
-  stairs(0,-20,62,172,222,9,62,true)
   for(const s of sides){
-    for(let j=0;j<6;j++)hedge(s*(35+j*6.7),0,26.4,2.13)
-    for(const z of [38,94,164,225])for(const u of [28,37,46,55])pot(s*u,ground(u,z),z)
+    for(let j=0;j<6;j++)hedge(s*(35+j*6.7),.23,26.4,2.13)
+    for(const [z,row] of mingyuanSteps.pots)for(const u of row)pot(s*u,ground(u,z),z,.64)
   }
 }
 function school(x,z,w,d,h,a=0,style=0,y=ground(x,z)){
@@ -265,15 +255,18 @@ function clockTower(){
   })
 }
 function northAcademicBlocks(){
+  // The cross street runs in front of both pairs of wings at z ≈ 368.
+  // Keep the inner passage open under the short connecting gallery.
   for(const s of sides){
-    school(s*49,245,27,62,14.9,0,1,-29)
-    school(s*106,262,48,32,14.9,0,1,-29)
-    for(let j=0;j<3;j++){
-      const x=s*(65.6+j*6.44)
-      for(const b of sides)post(plaster,x+b*3.18,-25.9,269,.51,6.2)
-      arch(x,-24.1,269,2.72,.53,1.04)
-      box(brick,x,-21,268,6.5,1.75,4,0,masonry)
+    const x=s*54.5
+    school(s*39,333,20,56,14.9,0,1,-29)
+    school(s*78,351,36,20,14.9,0,1,-29)
+    for(const z of [349,354]){
+      for(const b of sides)post(plaster,x+b*4.86,-26.3,z,.41,5.4)
+      arch(x,-25.1,z,4.29,.49,.84)
     }
+    box(brick,x,-20.27,351.5,11.2,1.6,6,0,masonry)
+    box(plaster,x,-19.4,351.5,11.4,.23,6.5)
   }
 }
 
@@ -281,18 +274,22 @@ const hallBase=ground(310,-186)
 function hall(){
   const y=hallBase
   frame(310,-186,PI/2,()=>{
-    school(0,0,157,27,20,0,1,y+.08)
+    school(0,0,140,25,20,0,1,y+.08)
     school(0,3,58,61,24,0,1,y+.08)
     box(paving,0,y-.12,110,151,.68,162,0,stoneFinish)
     box(glassBlue,0,y+11,34,34,18,2)
     portico(0,y+2.9,38.6,34,17.3,6)
     stairs(0,y+2.9,52,39.6,50,2.72,14)
     sign('学生会堂',0,y+20.72,40.18,13,2.43,'#644a30')
+    // The four returns face different yards. Local +x is campus -z.
+    // Leave the two side streets and the rear of the auditorium clear.
+    for(const [u,v,w,d] of [
+      [-92,85,20,50],[-119,74,34,22],
+      [-83,155,20,66],[-112,176,38,24],[-134,164,16,48],
+      [103,68,22,46],[128,55,28,20],[165,66,18,44],
+      [93,145,21,66],[124,165,41,22]
+    ])school(u,v,w,d,21,0,1,y)
     for(const s of sides){
-      for(let j=0;j<2;j++){
-        school(s*87,67+j*77,23,67,21,0,1,y)
-        school(s*115,48+j*114,34,23,21,0,1,y)
-      }
       for(let i=0;i<7;i++){
         const z=55+i*17
         box(0x799d42,s*56,y+.4,z,13,.66,13)
@@ -398,12 +395,12 @@ function westCourts(base){
   box(0xc2b7a9,114,base-.14,1,66,.78,76,0,stoneFinish)
 }
 function districts(){
-  frame(0,125,0,northAcademicBlocks)
+  northAcademicBlocks()
   mingyuan();clockTower();library();hall()
   for(const t of tracks)stadium(...t)
-  school(-167,-208,37,29,20,0,1)
-  const d=new T.Mesh(new T.SphereGeometry(10,24,12,0,TAU,0,PI/2),matte)
-  d.position.set(-167,ground(-167,-208)+23,-208);scene.add(d)
+  observatory.build()
+  // Keep the old school's wall tint and 160 window draws out of later sites.
+  for(let i=0;i<321;i++)rand()
   campusArchitecture()
   const skyline=new T.MeshLambertMaterial({map:texture(256,512,c=>{
     c.fillStyle='#d6dce0';c.fillRect(0,0,256,512)

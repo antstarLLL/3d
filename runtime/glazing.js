@@ -11,14 +11,25 @@ var CampusRender;
     float matchPlane=step(.97,dot(normalize(frame[2].xyz),mirrorPlane.xyz))*
       (1.-smoothstep(${hall ? '3.2,4.4' : '.025,.10'},abs(dot(mirrorPlane,panePosition))));
     vec4 screen=mirrorProjection*panePosition;
-    mirrorUV=vec3(screen.xy,screen.w)*matchPlane;
+    // Keep confidence separate. Multiplying both the numerator and the
+    // divisor by it would make a slightly recessed window a full mirror.
+    mirrorUV=vec4(screen.xy,screen.w,matchPlane);
   `;
     const mirrorFragment = `
-    if(mirrorUV.z>.01){
+    if(mirrorUV.z>.01&&mirrorUV.w>.001){
       vec2 uvMirror=mirrorUV.xy/mirrorUV.z+bend*.21;
       vec2 margin=min(uvMirror,1.-uvMirror);
-      float weight=smoothstep(.0,.03,min(margin.x,margin.y));
-      vec3 surroundings=texture2D(facadeMap,uvMirror).rgb;
+      float weight=mirrorUV.w*smoothstep(.0,.035,min(margin.x,margin.y));
+      // Light scatter along the gasket and in dried wash marks. Keep the
+      // middle clear and use a softer mip for the weaker second return.
+      float haze=max(rim.x,rim.y)*.56+.21*r;
+      if(distanceToEye<26.){
+        vec4 wash=texture2D(glassNoise,st*vec2(.39,.046)+r);
+        float dust=smoothstep(.51,.86,wash.g*.71+wash.b*.29);
+        haze+=dust*(.21+.52*(1.-smoothstep(.0,.29,st.y)))*
+          (1.-smoothstep(14.,26.,distanceToEye))*(1.-glassRain);
+      }
+      vec3 surroundings=texture2D(facadeMap,uvMirror,.23+1.74*haze).rgb;
       // A weak, displaced return from the rear of the glazing unit.
       // Both surfaces sample the same capture. The separation falls off
       // with viewing distance and vanishes when viewed straight on.
@@ -26,11 +37,12 @@ var CampusRender;
         float closeWeight=1.-smoothstep(10.,24.,distanceToEye);
         vec2 offset=clamp(roomRay.xy/max(.15,roomRay.z),-.85,.85)*
           (.023/max(1.5,distanceToEye));
-        vec3 backPane=texture2D(facadeMap,uvMirror+offset).rgb;
+        vec3 backPane=texture2D(facadeMap,uvMirror+offset,1.1+haze).rgb;
         surroundings=mix(surroundings,backPane,.15*closeWeight);
       }
-      glassReturn=mix(glassReturn,surroundings*vec3(.83,.94,1.),weight*.91);
-      shine=mix(shine,.27+.075*r+.53*pow(oblique,2.5),weight);
+      glassReturn=mix(glassReturn,surroundings*vec3(.83,.94,1.),weight*.94);
+      float faceReturn=.25+.061*r;
+      shine=mix(shine,mix(faceReturn,.965,pow(oblique,4.)),weight);
     }
   `;
     // Integrate the seal, metal and lip separately across the projected pixel.
@@ -283,9 +295,9 @@ var CampusRender;
     // CASEMENT
     #include <opaque_fragment>`;
     function glazing(material, sky, noise, facade, rain, style) {
-        const hall = style === true, entry = style === 'entry';
-        const varying = 'varying vec3 paneUV,roomRay,mirrorUV;\n';
-        material.customProgramCacheKey = () => entry ? 'entry-glass' : hall ? 'hall-glass' : style === 'gate' ? 'gate-glass' : 'casement-glass';
+        const hall = style === true, entry = style === 'entry', study = !style || style === 'framed';
+        const varying = 'varying vec3 paneUV,roomRay; varying vec4 mirrorUV;\n';
+        material.customProgramCacheKey = () => hall ? 'hall-glass' : (style || 'casement') + '-glass';
         material.onBeforeCompile = shader => {
             const u = shader.uniforms;
             u.glassNoise = { value: noise };
@@ -306,8 +318,8 @@ var CampusRender;
         uniform vec3 glassRim,glassSky,glassSun,glassDisk;
         uniform float hallLight,glassRain;
         uniform sampler2D glassNoise,facadeMap;
-      ` + (style ? '' : studyFunctions) + shader.fragmentShader.replace('#include <opaque_fragment>', paneFragment.replace('ROOM_LIGHT', light)
-                .replace('// STUDY', entry ? entryLighting : style ? '' : `
+      ` + (study ? studyFunctions : '') + shader.fragmentShader.replace('#include <opaque_fragment>', paneFragment.replace('ROOM_LIGHT', light)
+                .replace('// STUDY', entry ? entryLighting : !study ? '' : `
           if(distanceToEye<62.){
             float weight=1.-smoothstep(24.,62.,distanceToEye);
             vec3 study=readingRoom(lighting,st,ray.xy*back,hit.z,room);

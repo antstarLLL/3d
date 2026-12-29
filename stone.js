@@ -32,14 +32,35 @@ function cutBlock(color,x,y,z,w,h,d,tilt=0,finish=dressedStone){
   part(key,color,x,y,z,w,h,d,0,finish,tilt)
 }
 
-const dressedStone=new T.MeshStandardMaterial({roughness:.77,envMapIntensity:.27})
-dressedStone.userData.castShadow=true
-dressedStone.onBeforeCompile=shader=>{
-  cloudLighting(shader)
+// Each third by half of the scan contains one usable slab. Sample inside
+// its photographed grout and carry the unwrapped derivatives across cuts.
+const graniteSampling=`
+  uniform sampler2D graniteMap,graniteData,stoneNoise;
+  uniform bool graniteReady;
+  uniform float rain;
+  #if __VERSION__ >= 300
+  vec3 slabSample(vec2 f,vec2 dx,vec2 dy,float seed,out vec3 fields){
+    vec2 count=vec2(3.,2.);
+    vec2 tile=floor(fract(seed*vec2(1.,5.37))*count);
+    vec2 scale=.89/count;
+    vec2 st=(tile+.055)/count+f*scale;
+    vec3 rock=textureGrad(graniteMap,st,dx*scale,dy*scale).rgb;
+    fields=textureGrad(graniteData,st,dx*scale,dy*scale).rgb;
+    return clamp(rock/vec3(.135,.11,.09),.14,2.2);
+  }
+  #endif
+`
+function bindGranite(shader){
   Object.assign(shader.uniforms,{
     graniteMap:graniteFinish.color,graniteData:graniteFinish.fields,
     graniteReady:graniteFinish.ready,stoneNoise:{value:wallNoise},rain:rainFilm
   })
+}
+const dressedStone=new T.MeshStandardMaterial({roughness:.77,envMapIntensity:.27})
+dressedStone.userData.castShadow=true
+dressedStone.onBeforeCompile=shader=>{
+  cloudLighting(shader)
+  bindGranite(shader)
   const varying='varying vec2 blockUV,cutCount; varying float cutSeed;\n'
   shader.vertexShader='attribute vec2 panels;\n'+varying+shader.vertexShader.replace('#include <uv_vertex>',`
     #include <uv_vertex>
@@ -47,11 +68,7 @@ dressedStone.onBeforeCompile=shader=>{
     cutCount=panels;
     cutSeed=fract(dot(instanceMatrix[3].xyz,vec3(.437,.281,.718)));
   `)
-  shader.fragmentShader=varying+`
-    uniform sampler2D graniteMap,graniteData,stoneNoise;
-    uniform bool graniteReady;
-    uniform float rain;
-  `+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader=varying+graniteSampling+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 f=fract(blockUV),edge=min(f,1.-f);
     vec2 dx=dFdx(blockUV),dy=dFdy(blockUV),px=max(fwidth(blockUV),vec2(.0001));
@@ -67,15 +84,8 @@ dressedStone.onBeforeCompile=shader=>{
     vec3 pattern=vec3(.9+.2*grain.r+.12*(grain.b-.5));
     #if __VERSION__ >= 300
       if(graniteReady && resolved>0.){
-        // Pick one of six faces from the scan, excluding its photographed
-        // grout. Only physical edges and the cuts on long spans get joints.
-        vec2 count=vec2(3.,2.);
-        vec2 tile=floor(fract(seed*vec2(1.,5.37))*count);
-        vec2 scale=.89/count;
-        vec2 st=(tile+.055)/count+f*scale;
-        vec3 rock=textureGrad(graniteMap,st,dx*scale,dy*scale).rgb;
-        vec3 fields=textureGrad(graniteData,st,dx*scale,dy*scale).rgb;
-        vec3 flecks=clamp(rock/vec3(.135,.11,.09),.14,2.2);
+        vec3 fields;
+        vec3 flecks=slabSample(f,dx,dy,seed,fields);
         pattern=mix(pattern,flecks,.55*resolved);
         n=(fields.rg*2.-1.)*(.93*resolved);
         rough+=clamp((fields.b-.90)*3.,-.13,.14);

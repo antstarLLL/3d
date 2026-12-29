@@ -1,11 +1,23 @@
-// The school front follows the first edge of its surveyed footprint.
+// The entrance faces the long stair leading towards 楸苑7幢.
 // Distances along the verge are in the local frame of that same wall.
 const peachWalk=(()=>{
   const {x,z,a,front}=softwareSchool
-  const spot={name:'软件学院',area:'院前桃林',type:'rose',text:'穿过门前的花树，看春日粉白的花枝和初夏的新叶。',
-    at:[x,ground(x,z)+3.4,z],eye:[-436.17,ground(x,z)+4.2,-330.05],pin:[x,ground(x,z)+26,z],
-    portrait:[[x,ground(x,z)+3.4,z],[-441.15,ground(x,z)+4.2,-328.67]],
-    foot:[...front(-.4,19),a],look:-.13}
+  function eye(u,v){
+    const [px,pz]=front(u,v)
+    return [px,ground(x,z)+5.2,pz]
+  }
+  const spot={name:'软件学院',area:'软院长阶',type:'rose',text:'穿过桃树进大厅，或沿长阶下行到楸苑 7 幢。',
+    at:[x,ground(x,z)+6.2,z],eye:eye(.4,28.4),pin:[x,ground(x,z)+26,z],
+    portrait:[[x,ground(x,z)+6.2,z],eye(-.5,20)],
+    foot:[...front(-.4,23),a],look:-.13}
+  const point=(u,h,v)=>{
+    const [px,pz]=front(u,v)
+    return [px,softwareSchool.level+h,pz]
+  }
+  const yard={...spot,area:'学院内院',text:'从楼间小路穿过连廊，向右转，沿树荫走到主楼后阶。',
+    at:point(10,6,-40),eye:point(-43,100,-127),
+    portrait:[point(17,7,-42),point(-40,117,-151)],
+    foot:[...front(37,-78),a+PI],look:-.083}
   const groves=[]
   let seed=413217
   const rnd=(lo=0,hi=1)=>mix(lo,hi,(seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
@@ -178,8 +190,8 @@ const peachWalk=(()=>{
       groves.push({wood:batch(wood,stem,bark),flowers:batch(blooms,card,blossom.mat,blossom.depth),
         foliage:batch(leaves,card,leaf.mat,leaf.depth),petals,anchors,drifting})
     }
-    grove([[-26,12],[-21,15],[-16,11.4],[-10,11.9],[-5,13.3],[4.8,12.1],[10,12.9],[15.5,11.4],
-      [21.7,12.6],[27,13],[32,15],[-18,20],[-7.5,19.7],[7,20],[16,21],[23.8,19]].map(p=>front(...p)))
+    grove([[-15,6],[-11.5,2.5],[-6.8,5.9],[6.75,5.9],[11.5,2.5],[15,6],
+      [-5.15,21.8],[5.5,22.1],[-5.32,28.4],[5.58,29.3],[6.29,36.8],[5.46,48]].map(p=>front(...p)))
     grove([[-391,-338],[-385,-333],[-379,-336],[-371,-330],[-364,-328],[-357,-332]])
     grove([[315,372],[322,373],[326,374],[324,385],[329,384],[341,426],[341,433],[339,440]])
   }
@@ -202,5 +214,5 @@ const peachWalk=(()=>{
       foliage.material.color.setHex(season===2?0xff8b36:0xffffff)
     }
   }
-  return {spot,build,update}
+  return {spot,yard,build,update}
 })()
