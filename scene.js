@@ -93,7 +93,7 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
     q+=dot(q,q.yxz+33.33);
     return fract((q.xxy+q.yzz)*q.zyx);
   }
-  vec3 starLayer(vec2 grid,float threshold,float size,float intensity){
+  vec3 starLayer(vec2 grid,float threshold,float size,float intensity,float twinkleRate){
     // Broaden each point by its pixel footprint and preserve its energy as the render scale changes.
     vec2 dx=dFdx(grid),dy=dFdy(grid);
     float pixelArea=dot(dx,dx)+dot(dy,dy);
@@ -101,33 +101,54 @@ const sky=new T.Mesh(new T.SphereGeometry(4200,36,20),new T.ShaderMaterial({
     vec3 seed=starRandom(tile);
     if(seed.z<threshold)return vec3(0.);
     vec3 appearance=starRandom(tile.yx+vec2(49.3,217.1));
-    float brightness=pow(appearance.x,4.);
-    vec2 offset=local-mix(vec2(.26),vec2(.74),seed.xy);
+    float brightness=pow(appearance.x,3.2);
+    vec2 offset=local-mix(vec2(.22),vec2(.78),seed.xy);
     float distance2=dot(offset,offset);
-    float radius=size*mix(.69,1.24,brightness);
-    float spread=radius*radius+.19*pixelArea;
+    float radius=size*mix(.66,1.38,brightness);
+    float spread=radius*radius+.16*pixelArea;
     float core=radius*radius/spread*exp2(-distance2/spread);
-    float halo=.13*brightness*exp2(-distance2/(3.*spread));
+    float halo=.24*brightness*exp2(-distance2/(3.8*spread));
     float edge=.5-max(abs(local.x-.5),abs(local.y-.5));
-    float resolved=1.-smoothstep(.1,.55,pixelArea);
-    vec3 tint=mix(vec3(.68,.81,1.),vec3(1.,.87,.68),smoothstep(.09,.92,appearance.y));
-    return tint*(core+halo)*smoothstep(0.,.06,edge)*resolved*intensity*mix(.075,1.,brightness);
+    float resolved=1.-smoothstep(.08,.58,pixelArea);
+    // Natural starlight temperature spectrum (blue-white giants -> pure white -> amber/gold)
+    vec3 cool=vec3(.62,.79,1.05);
+    vec3 neutral=vec3(1.,.98,.94);
+    vec3 warm=vec3(1.,.81,.56);
+    vec3 tint=appearance.y<.45?mix(cool,neutral,appearance.y/.45):mix(neutral,warm,(appearance.y-.45)/.55);
+    float twinkle=mix(1.,.72+.28*sin(breeze*twinkleRate+appearance.z*62.83),smoothstep(.15,.85,brightness));
+    return tint*(core+halo)*smoothstep(0.,.06,edge)*resolved*intensity*mix(.09,1.,brightness)*twinkle;
   }
   vec3 starSky(vec3 d,float h){
     // Stereographic projection keeps the visible hemisphere continuous, including the zenith.
     vec2 skyPoint=d.xz/(1.+h);
-    float latitude=dot(d,vec3(.228,.748,.624));
-    vec4 dust=texture2D(weather,skyPoint*vec2(.53,.41)+vec2(.37,.23));
-    float band=exp2(-86.*latitude*latitude);
-    float ridge=latitude+.12*(dust.a-.5);
-    float lane=ridge+.025+.10*(dust.b-.5);
-    float galactic=exp2(-205.*ridge*ridge)*(1.-.57*exp2(-1150.*lane*lane));
-    float flecks=smoothstep(.27,.76,.71*dust.b+.29*dust.g);
-    vec3 glow=vec3(.34,.43,.62)*(.017*band+.044*galactic*flecks);
-    vec3 field=starLayer(skyPoint*246.,.948-.067*band*flecks,.103,.67);
-    vec2 brightGrid=mat2(.8,.6,-.6,.8)*skyPoint*99.+vec2(23.7,57.2);
-    field+=starLayer(brightGrid,.987,.104,1.27);
-    float air=smoothstep(.003,.061,h)*mix(.52,1.,smoothstep(.024,.33,h));
+    // Tilted galactic equator sweeping dramatically overhead (Red Dead Redemption 2 style)
+    float latitude=dot(d,vec3(.31,.71,.63));
+    float longitude=dot(d,vec3(-.68,.46,-.56));
+    vec4 dustA=texture2D(weather,skyPoint*vec2(.52,.38)+vec2(.37,.23));
+    vec4 dustB=texture2D(weather,mat2(.82,-.57,.57,.82)*skyPoint*1.35+vec2(.19,.61));
+    float coreFocus=exp2(-2.6*longitude*longitude);
+    float band=exp2(-34.*latitude*latitude);
+    float ridge=latitude+.14*(dustA.a-.5)+.06*(dustB.b-.5);
+    float lane=ridge+.018+.09*(dustA.b-.5)+.04*(dustB.g-.5);
+    // Dramatic dark dust rift splitting the glowing Milky Way core
+    float rift=1.-.78*exp2(-420.*lane*lane)*smoothstep(.15,.72,dustA.g*.6+dustB.r*.4);
+    float galactic=exp2(-95.*ridge*ridge)*rift;
+    float outerHalo=exp2(-24.*ridge*ridge);
+    float flecks=smoothstep(.20,.80,.62*dustA.b+.26*dustB.g+.12*dustA.g);
+    float knots=smoothstep(.38,.86,.55*dustB.a+.45*dustA.r);
+    // RDR2 multi-tone Milky Way: indigo-blue outer arms, dusty violet-rose mid band, luminous warm cream-amber core
+    vec3 indigo=vec3(.16,.30,.68);
+    vec3 nebula=vec3(.56,.40,.62);
+    vec3 coreGold=vec3(1.0,.74,.42);
+    vec3 glow=indigo*(.062*outerHalo+.055*band*flecks);
+    glow+=mix(nebula,coreGold,.38+.62*coreFocus)*galactic*(.15+.28*knots)*(.72+.58*flecks);
+    // Three-tier crisp starfield: dense galactic dust -> medium multi-color stars -> bright twinkling hero stars
+    vec3 field=starLayer(skyPoint*340.,.942-.115*band*flecks,.095,.88,1.6);
+    vec2 midGrid=mat2(.86,.51,-.51,.86)*skyPoint*172.+vec2(14.3,91.7);
+    field+=starLayer(midGrid,.962-.042*band,.112,1.42,2.1);
+    vec2 brightGrid=mat2(.68,-.73,.73,.68)*skyPoint*76.+vec2(23.7,57.2);
+    field+=starLayer(brightGrid,.978,.134,2.45,2.7);
+    float air=smoothstep(.003,.058,h)*mix(.60,1.,smoothstep(.020,.28,h));
     return field*air+glow*air*air;
   }
   // The four channels contain seamless noise sampled at different scales.

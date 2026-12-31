@@ -240,6 +240,69 @@ function eastGate(){
       post(0xd8c7a4,x,.99,17.1,.087,.084)
       mark(x,17.1,.16,.16)
     }
+    // Vehicle barrier arms (道闸) cleanly spanning the two vehicle lanes
+    for(const [bx,bz,dir] of [[-5.35,4.15,-1],[2.45,4.15,1],[5.85,1.25,-1]]){
+      box(0x283036,bx,.62,bz,.34,1.18,.36,0,casing)
+      box(0xe26f24,bx,1.02,bz+.185,.24,.18,.025,0,casing)
+      for(let k=0;k<7;k++){
+        const ax=bx+dir*(.42+k*.58)
+        box(k%2?0xf5f3ec:0xc62d26,ax,1.06,bz+.02,.54,.095,.055,0,casing)
+      }
+      box(0xe63b2b,bx+dir*4.22,1.06,bz+.02,.14,.11,.07,0,lightMat)
+    }
+    // Iconic sculpted granite boulder inscribed with "云南大学" on the East Gate central forecourt island (local y = 0.12 matches plaza)
+    frame(0,24.8,0,()=>{
+      const baseY=.12
+      // Low bevelled stone kerb & manicured planting bed around the inscription rock
+      disc(0x9d9486,0,baseY+.12,0,4.85,.34,2.85)
+      disc(0x4b6332,0,baseY+.29,0,4.52,.10,2.52)
+      mark(0,0,8.2,4.4)
+      // Sculpted organic boulder geometry (seeded vertex displacement on subdivided ellipsoid)
+      const rockGeo=new T.IcosahedronGeometry(1,3)
+      const rp=rockGeo.attributes.position
+      for(let i=0;i<rp.count;i++){
+        let vx=rp.getX(i),vy=rp.getY(i),vz=rp.getZ(i)
+        const n=sin(vx*3.1+vy*2.4)*cos(vz*2.7-vx*1.8)*.11+sin(vy*5.2+vz*4.1)*.045
+        vx*=(3.25+n*.9)
+        vy*=(1.68+n*.65)
+        vz*=(1.12+n*.55)
+        if(vy<-.48)vy=-.48
+        // Slightly flatten the front & back faces so the engraved inscriptions sit crisply on the stone
+        if(vz>.45&&abs(vx)<2.4&&vy>-.1&&vy<1.25)vz=mix(vz,.82,.45)
+        if(vz<-.45&&abs(vx)<2.4&&vy>-.1&&vy<1.25)vz=mix(vz,-.82,.45)
+        rp.setXYZ(i,vx,vy,vz)
+      }
+      rockGeo.computeVertexNormals()
+      const rockMat=new T.MeshStandardMaterial({color:0xc4beb2,roughness:.86,metalness:.04})
+      const rock=new T.Mesh(rockGeo,rockMat)
+      const [wx,wz]=world(0,0)
+      rock.position.set(wx,baseY+1.06,wz)
+      rock.rotation.y=g.a
+      rock.castShadow=true;rock.receiveShadow=true
+      scene.add(rock)
+      // Subtle low stone plinth collar beneath the boulder
+      cutBlock(0x888175,0,baseY+.38,0,6.65,.24,2.35,0,stoneFinish)
+      // Crimson-engraved "云南大学" inscription on the front (+Z, outward) & reverse (-Z, campus-facing) faces
+      const frontSign=sign('云南大学',0,baseY+1.36,.94,4.55,1.12,'#8f1d1d')
+      frontSign.rotation.x=-.08
+      const backSign=sign('云南大学',0,baseY+1.36,-.94,4.15,1.02,'#8f1d1d')
+      backSign.rotation.y=PI
+      backSign.rotation.x=-.08
+      // Two warm recessed bronze uplights illuminating the carved boulder at night
+      for(const lx of [-2.05,2.05]){
+        box(iron,lx,baseY+.36,1.62,.38,.18,.26,0,casing)
+        box(ivory,lx,baseY+.455,1.62,.30,.024,.16,0,lightMat)
+        warmPool(lx,baseY+.32,1.52,3.8,1.8)
+        warmPool(lx,baseY+.32,-1.52,3.4,1.6)
+      }
+      // Low ornamental shrubs tucked around the boulder edges
+      for(let k=0;k<28;k++){
+        const a=k*2.39996,rad=sqrt((k+.45)/28)
+        const sx=4.1*rad*cos(a),sz=2.05*rad*sin(a)
+        if(abs(sx)<2.8&&abs(sz)<1.15)continue
+        campusPlants.shrub(sx,baseY+.37,sz,.48,rgb(k%3?0x58763a:0x8c9e47))
+      }
+    })
   })
 }
 
