@@ -242,7 +242,7 @@ const campusPlants=(()=>{
   let state=407193,activeTreeTile=null,activeTree=null,fineShadowDirty=false;
   const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
   const rr=(a,b)=>a+(b-a)*random();
-  const lodMeshes=[], farTrees=[], batches=new Map(), dummy=new T.Object3D(), color=new T.Color();
+  const lodMeshes=[], farTrees=[], groundTrees=[], batches=new Map(), dummy=new T.Object3D(), color=new T.Color();
   const fineTiles=new Map(), fineTrees=new Map(), fineTileSize=84, fineLimit=18;
   const fineFrustum=new T.Frustum(), fineView=new T.Matrix4(), fineBounds=new T.Sphere();
   const up=new T.Vector3(0,1,0), from=new T.Vector3(), to=new T.Vector3();
@@ -342,6 +342,15 @@ const campusPlants=(()=>{
   function card(kind,x,y,z,w,h,rx,ry,rz,base,light,detail){
     color.copy(base).multiplyScalar(light);add(kind,x,y,z,w,h,1,rx,ry,rz,color,detail);
   }
+  // Sheltered inner sprays are cooler and darker than exposed crown tips.
+  function crownLight(height,edge,cluster){
+    return .65+.52*clamp(.57*height+.43*edge+cluster);
+  }
+  function crownTint(tint,light){
+    const exposure=light-.90;
+    return tint.multiplyScalar(light).multiply(crownColor.setRGB(1+.26*exposure,1,1-.37*exposure));
+  }
+  const crownColor=new T.Color(), crownBase=new T.Color();
   function tree(x,z,h,type='elm',y=ground(x,z),detail=true){
     const tileWorld=world(x,z)
     if(museum.reserved(...tileWorld)||weatherStation.reserved(...tileWorld)||qinghe.reserved(...tileWorld))return
@@ -366,6 +375,7 @@ const campusPlants=(()=>{
     if(detail&&abs(y-ground(...tileWorld))<.025)y=soilHeight(...tileWorld);
     const model={x:tileWorld[0],z:tileWorld[1],h,y:detail?y:soilHeight(...tileWorld),type:kind,r,phase:phase-angle,detail,tint:base.clone()};
     farTrees.push(model);
+    groundTrees.push(Object.freeze({x:model.x,z:model.z,y:model.y,h,r,type:kind,species:type}));
     // Layered contact shadow / ambient occlusion at root base & canopy apron
     rootShade(x,z,r*(detail?2.25:1.95));
     rootShade(x,z,h*.095);
@@ -413,8 +423,11 @@ const campusPlants=(()=>{
         const u=x+Math.cos(a)*reach,v=z+Math.sin(a)*reach;
         const cy=y+h*(willow?.63:.65)+ny*h*(willow?.23:.25);
         const size=detail?r*rr(.71,1.08):r*rr(1.65,2.06);
+        const cluster=.21*Math.cos(4*(a-phase)+2.6*ny);
+        const layer=crownLight((ny+.8)/1.8,reach/r,cluster);
+        const tint=cherry?base:crownTint(crownBase.copy(base),layer);
         const lightness=.2*(reach/r-.5)+.13*ny;
-        card(kind,u,cy,v,size,willow?size*1.4:size*rr(.85,1.15),rr(-.7,.7),a,rr(-.6,.6),base,rr(.86,1.1)+ny*.19+lightness,detail);
+        card(kind,u,cy,v,size,willow?size*1.4:size*rr(.85,1.15),rr(-.7,.7),a,rr(-.6,.6),tint,rr(.86,1.1)+(cherry?ny*.19+lightness:0),detail);
         if(detail&&i<7)branch(x,y+h*rr(.28,.4),z,u,cy,v,h*rr(.007,.012));
       }
       if(willow&&detail){
@@ -453,6 +466,45 @@ const campusPlants=(()=>{
     }
     plantingHedge=false;
   }
+  let scanSource=null, shadedScan=null;
+  const scanResources=[];
+  function scannedCrown(proto){
+    if(scanSource===proto)return shadedScan;
+    scanSource=proto;
+    shadedScan=proto.clone();
+    // The scan has a separate leaf mesh. Keep its texture alpha and bark,
+    // and share the baked crown colors across every clone of the prototype.
+    shadedScan.traverse(mesh=>{
+      if(!mesh.isMesh||Array.isArray(mesh.material)||!/leaves/i.test(mesh.material.name))return;
+      const geometry=mesh.geometry.clone();
+      geometry.computeBoundingBox();
+      const center=geometry.boundingBox.getCenter(new T.Vector3());
+      const size=geometry.boundingBox.getSize(new T.Vector3());
+      const radiusX=Math.max(.001,.5*size.x),radiusZ=Math.max(.001,.5*size.z);
+      const floor=geometry.boundingBox.min.y,heightRange=Math.max(.001,size.y);
+      const position=geometry.getAttribute('position');
+      const source=mesh.material.vertexColors?geometry.getAttribute('color'):null;
+      const stride=source?.itemSize===4?4:3;
+      const rgb=new Float32Array(position.count*stride);
+      for(let i=0;i<position.count;i++){
+        const x=(position.getX(i)-center.x)/radiusX;
+        const z=(position.getZ(i)-center.z)/radiusZ;
+        const height=(position.getY(i)-floor)/heightRange;
+        const edge=Math.min(1,Math.hypot(x,z));
+        const cluster=.15*edge*Math.cos(4*Math.atan2(z,x)+4*height);
+        color.setRGB(source?.getX(i)??1,source?.getY(i)??1,source?.getZ(i)??1);
+        crownTint(color,crownLight(height,edge,cluster));
+        rgb[i*stride]=color.r;rgb[i*stride+1]=color.g;rgb[i*stride+2]=color.b;
+        if(stride===4)rgb[i*stride+3]=source.getW(i);
+      }
+      geometry.setAttribute('color',new T.BufferAttribute(rgb,stride));
+      mesh.geometry=geometry;
+      mesh.material=mesh.material.clone();
+      mesh.material.vertexColors=true;
+      scanResources.push(geometry,mesh.material);
+    });
+    return shadedScan;
+  }
   function fineTreeMesh(tree){
     const {h,r,type,phase}=tree;
     // Swap close-up broadleaf (elm) trees seamlessly to the shared Poly Haven scanned LOD prototype
@@ -460,7 +512,7 @@ const campusPlants=(()=>{
       const group=new T.Group();
       group.userData.scanned=true;
       group.position.set(tree.x,tree.y-.12,tree.z);
-      const clone=window.scannedTreeProto.clone();
+      const clone=scannedCrown(window.scannedTreeProto).clone();
       const s=(h/5.029)*1.16;
       clone.scale.set(s*(.90+.18*(r/(h*.33))),s,s*(.90+.18*(r/(h*.33))));
       clone.rotation.y=phase;
@@ -519,6 +571,7 @@ const campusPlants=(()=>{
       tube([base,new T.Vector3(base.x+dx*length*.55,base.y+lift*.55-droop*.24,base.z+dz*length*.55),tip],h*.0019,.002,3);
       const tint=new T.Color();
       const count=pine?16:cherry?16:willow?19:18;
+      const cluster=.19*Math.cos(4*(Math.atan2(base.z,base.x)-phase)+(tip.y/h-.65)*9);
       for(let i=0;i<count;i++){
         const t=(i+rand(.22,.94))/count,alternating=i%2?1:-1;
         origin.set(base.x+dx*length*t,base.y+lift*t-droop*t*t,base.z+dz*length*t);
@@ -529,7 +582,8 @@ const campusPlants=(()=>{
         normal.crossVectors(side,leafAxis);
         const index=leaves.positions.length/3;
         retention=(Math.imul(index+tree.seed,2654435761)>>>0)/4294967296;
-        exposure=255*clamp(.69*hypot(origin.x,origin.z)/r+.71*origin.y/h-.28);
+        const edge=hypot(origin.x,origin.z)/r,height=origin.y/h;
+        exposure=255*clamp(.69*edge+.71*height-.28);
         const light=rand(.78,1.11)+.18*tip.y/h;
         if(cherry&&i%4!==0){
           shape=0;
@@ -545,6 +599,7 @@ const campusPlants=(()=>{
           }
         }else{
           tint.copy(cherry?cherryLeaf:tree.tint).lerp(young,rand(0,.37));
+          if(!pine&&!cherry)crownTint(tint,crownLight((height-.42)/.47,edge,cluster));
           const len=(pine?rand(.19,.39):willow?rand(.28,.56):rand(.22,.45))*(.72+h*.038);
           const width=len*(pine?rand(.072,.12):willow?.148:rand(.26,.37));
           leafLength=len;leafWidth=width;shape=pine?127:255;
@@ -631,7 +686,10 @@ const campusPlants=(()=>{
         dummy.rotation.set(rand(-.78,.78),a,rand(-.45,.45),'YXZ');
         dummy.scale.set(size,pine?size*.58:size,1);
         dummy.updateMatrix();sprays.setMatrixAt(i,dummy.matrix);
-        sprays.setColorAt(i,color.copy(tree.tint).multiplyScalar(.69+.45*t));
+        color.copy(tree.tint);
+        if(pine||cherry)color.multiplyScalar(.69+.45*t);
+        else crownTint(color,crownLight(t,reach/r,.21*Math.cos(4*(a-phase)+4.7*t)));
+        sprays.setColorAt(i,color);
       }
       group.add(sprays);
     }
@@ -691,12 +749,13 @@ const campusPlants=(()=>{
             path.moveTo(joinX,joinY);path.quadraticCurveTo(tipX,joinY,tipX,tipY);
           });
           const light=rand(.69,1.03)+(level-.5)*.19;
+          const layer=pine||cherry?1:crownLight(level,Math.abs(tipX-barkX(tipY))/158,.17*Math.cos(j*1.7+(fork===0?2.6:.4)));
           const size=rand(.77,1.23)*(pine?1-.61*level:1-.17*level);
           const leaves=pine?22:25;
           for(let i=0;i<leaves;i++){
             const theta=i*2.39996+rand(-.23,.23),spread=Math.sqrt(rnd())*size;
             const xx=tipX+Math.cos(theta)*spread*(pine?39:31),yy=tipY+Math.sin(theta)*spread*(willow?33:pine?15:24);
-            const v=Math.round(Math.min(248,rand(170,222)*light+(tipY-yy)*.94));
+            const v=Math.round(Math.min(248,rand(170,222)*light*layer+(tipY-yy)*.94));
             c.fillStyle=cherry?`rgb(${v},${v*.91},${v*.89})`:
               `rgb(${v*(pine?.82:willow?.96:.91)},${v},${v*(pine?.88:willow?.72:.77)})`;
             c.beginPath();
@@ -905,6 +964,10 @@ const campusPlants=(()=>{
     batches.clear();window.vegetationStats={instances:cards,triangles,fineTrees:0,fineTriangles:0};
   }
   function refreshScannedTrees(){
+    if(scanSource!==window.scannedTreeProto){
+      for(const resource of scanResources)resource.dispose();
+      scanResources.length=0;scanSource=null;shadedScan=null;
+    }
     for(const [tree,group] of fineTrees){
       if(tree.type!=='elm')continue;
       scene.remove(group);
@@ -919,7 +982,7 @@ const campusPlants=(()=>{
     }
     fineShadowDirty=true;
   }
-  return {tree,hedge,shrub,finish,update,refreshScannedTrees};
+  return {tree,hedge,shrub,finish,update,refreshScannedTrees,forEachGroundTree:visit=>groundTrees.forEach(visit)};
 })();
 function plantTree(x,z,h,type='elm',y=ground(x,z),detail=true){campusPlants.tree(x,z,h,type,y,detail)}
 function plantHedge(x,y,z,r){campusPlants.hedge(x,y,z,r)}

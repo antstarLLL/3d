@@ -55,14 +55,14 @@ const [libraryStartX,,libraryStartZ]=libraryPoint(-9,0,171)
 const spots=[
   {name:'明远楼',type:'hall',area:'礼仪轴',text:'沿礼仪轴登上长阶，绕过喷泉，从校训墙两侧走向明远楼。',at:[0,7,14],eye:[-49,39,229],pin:[0,37,8],foot:[-44,104,0]},
   gateBookmark(campusGates[0]),
-  {name:'钟楼',type:'tower',area:'云山',text:'红砖塔身从林间升起，镂空尖顶勾勒出校园的天际线。',at:[147,39,-95],eye:[214,57,14],pin:[147,79,-95],foot:[147,-52,0]},
-  {name:'泽湖',type:'water',area:'滨水园林',text:'切到步行，在院士林、叠水、东陆碑廊和晚翠园之间漫游。',at:[410,-23,411],eye:[279,43,558],pin:[403,-7,404],foot:[418,454,0]},
+  {name:'钟楼',type:'tower',area:'云山',text:'红砖塔身从林间升起，镂空尖顶勾勒出校园的天际线。',at:[147,39,-95],eye:[220,57,24],pin:[147,79,-95],foot:[147,-52,0]},
+  {name:'泽湖',type:'water',area:'滨水园林',text:'沿湖看黑天鹅与锦鲤，在院士林、叠水、东陆碑廊和晚翠园之间漫游。',at:[410,-23,411],eye:[279,43,558],pin:[403,-7,404],foot:[418,454,0]},
   {name:'图书馆',type:'book',area:'书香轴',text:'沿三级水池望向穹顶，台阶前的花坛像一排琴键。',at:libraryPoint(0,9,85),eye:libraryPoint(0,69,286),pin:[194,48,-472],foot:[libraryStartX,libraryStartZ,libraryAngle-.07],look:-.092},
-  {name:'文典广场',type:'hall',area:'庆典轴',text:'站在广场中轴线上，远眺学生会堂与后方的云山。',at:[374,hallBase+6,-186],eye:[590,hallBase+71,-165],pin:[314,hallBase+33,-186],foot:[424,-186,PI/2]},
+  {name:'文典广场',type:'hall',area:'庆典轴',text:'从半圆旗台沿棕榈树走向学生会堂，两侧的台阶通往下层广场。',at:[374,hallBase+6,-186],eye:[590,hallBase+71,-165],pin:[314,hallBase+33,-186],foot:[424,-186,PI/2]},
   {name:'呈东体育场',type:'ball',area:'东门田径场',text:'红色跑道环抱绿茵场，从看台上方俯瞰校园东侧。',at:[-898,4,-184.6],eye:[-723,125,-82],pin:[-898,18,-184.6],foot:[...tracks[0],trackAngle]},
   {name:'云山',type:'hill',area:'山顶公园',text:'从云山上空回望校园，连绵山色环绕着成片的红屋顶。',at:[-6,15,-123],eye:[-139,148,-324],pin:[-32,55,-173],foot:[28,-127,2.95]},
   {name:'游泳馆',type:'swim',area:'东门 · 云湖畔',text:'顺着云湖岸线，弧形屋面下的玻璃长窗面向湖水。',at:[-1053,6,-109],eye:[-956,24,-166],pin:[-1058,19,-107],foot:[-1046,-155,2.94],look:-.07},
-  {name:'东门体育馆',type:'gym',area:'综合训练馆',text:'从门厅走进篮球馆，也可以切到羽毛球馆看训练场。',at:[-986.6,9.6,-350.65],eye:[-1088.12,29.2,-303.21],pin:[-971,24,-355],foot:[-1035.74,-335.24,-1.397],look:-.14},
+  {name:'东门体育馆',type:'gym',area:'综合训练馆',text:'正门通往篮球馆。沿门厅两侧走进露天中庭，穿过架空层可到馆后。',at:[-986.6,9.6,-350.65],eye:[-1088.12,29.2,-303.21],pin:[-971,24,-355],foot:[-1035.74,-335.24,-1.397],look:-.14},
   gateBookmark(campusGates[1]),
   {name:'东门球场',type:'ball',area:'网球 · 篮球 · 羽毛球',text:'网球场和篮球场之间是林荫带，羽毛球场沿路排开。',at:[-1112,2,-301],eye:[-1248,104,-392],pin:[-1104,7,-309],foot:[-1102,-304,2.01],look:-.025},
   ...diningSites.map(studentBookmark),
@@ -105,6 +105,7 @@ function updateInfo(){
   $('fountainView').innerHTML=icon('water')+(fountainClose?'广场全景':'喷泉近景')
   $('indoor').hidden=active!==8
   $('libraryEnter').hidden=active!==4
+  $('diningEnter').hidden=!diningDoors.some(door=>door.index===active)
   $('mingSteps').hidden=active!==0
   $('yardView').hidden=$('qiuSteps').hidden=$('schoolEnter').hidden=active!==peachIndex
   $('yardView').textContent=yardView?'看正门':'看内院'
@@ -356,6 +357,7 @@ const facadeLight={value:0}
 CampusRender.glazing(gatePane,skyUniform,fineNoise,facadeLight,rainFilm,'gate')
 for(const m of [gymGlass,pane,litPane])CampusRender.glazing(m,skyUniform,fineNoise,facadeLight,rainFilm,m===gymGlass)
 for(const m of [softwareSchool.framed,softwareSchool.framedLit])CampusRender.glazing(m,skyUniform,fineNoise,facadeLight,rainFilm,'framed')
+for(const m of residenceGlass)CampusRender.glazing(m,skyUniform,fineNoise,facadeLight,rainFilm,'residence')
 let lampLevel=-1,litState=null
 function playState(on){
   const b=$('sunPlay')
@@ -376,6 +378,8 @@ function setLight(i){
 }
 function displayTime(){
   const m=Math.round(minute)
+  if(building===diningInterior)for(const b of mealTimes)
+    b.setAttribute('aria-pressed',String(Number(b.dataset.minute)===m))
   const label=two(floor(m/60))+':'+two(m%60)
   if(timeOfDay!==-1&&$('clock').value===label&&Number($('sunTime').value)===m&&
      (!studio.open||$('photoClock').value===label&&Number($('photoTime').value)===m))return
@@ -429,7 +433,7 @@ function updateLights(now){
   litState=light;lampLevel=power
   const lamps=smooth(0,.42,power),walls=smooth(.15,.82,power),windows=smooth(.36,1,power)
   gymLight.value=pathPower.value=lamps;facadeLight.value=walls;halos.opacity=lamps*.21
-  for(const m of [litPane,softwareSchool.framedLit]){
+  for(const m of [litPane,softwareSchool.framedLit,residenceGlass[1]]){
     m.emissive.set(0xffb05c);m.emissiveIntensity=windows*1.21
   }
   urbanMaterials.forEach(m=>m.emissiveIntensity=windows*.77)
@@ -492,7 +496,9 @@ function applyState(q){
 function go(i,instant=false,keepTour=false){
   if(drone.active)drone.exit()
   $('replayStop').hidden=true
+  $('classStops').hidden=true
   studio.follow=null
+  studio.street=null
   studio.stopDrift()
   if(!keepTour)stopTour()
   zoomGoal=null;velocity.x=velocity.z=0
@@ -603,8 +609,6 @@ function floorAt(x,z){
   y=weatherStation.floorAt(x,z,y)
   y=qinghe.floorAt(x,z,y)
   y=zehuTrail.floorAt(x,z,y)
-  const south=campusGates[4]
-  if(abs(x-south.x)<12&&abs(z-south.z)<15)y=max(y,southApproach(x,z))
   if(abs(x-softwareSchool.x)<42&&z<softwareSchool.z+48&&z>softwareSchool.z-144){
     const [u,v]=softwareSchool.local(x,z)
     y=v<=0?softwareSchool.floorAt(x,z,y):qiuWalk.floorAt(u,v,y)
@@ -617,19 +621,19 @@ function floorAt(x,z){
   // the path by the west field crosses the edge of the oval twice.
   const radius=trackRadius(x,z)
   if(radius<54)y=max(y,ground(x,z)+.18*(1-smooth(52,54,radius))+.53*(1-smooth(37,50,radius)))
-  if(abs(z+186)<75.5&&x>=339&&x<=501)y=max(y,hallBase+.22)
-  if(abs(z+186)<26&&x>=349.6&&x<=360)y=hallBase+2.9-(x-349.6)*2.72/10.4
-  if(studentParcels.some(b=>inOutline(x,z,b)))y+=.21
-  if(hypot(x-147,z+95)<14)y=max(y,ground(147,-95)+1)
+  y=wendian.floorAt(x,z,y)
+  // A path already includes its rise above the parcel's original ground.
+  if(studentParcels.some(b=>inOutline(x,z,b)))y=max(y,ground(x,z)+.21)
+  y=diningFloor(x,z,y)
+  y=towerFloor(x,z,y)
   if(abs(x-194)<185&&abs(z+472)<206){
     const floor=libraryFloor(...libraryLocal(x,z))
     if(floor)y=floor
   }
   if(abs(x)<40.5&&z>440&&z<518)y=max(y,-28.83)
-  if(abs(x+1189.4)<20&&abs(z+360.2)<20){
-    const g=campusGates[1],u=x-g.x,v=z-g.z
-    if(abs(u*cos(g.a)-v*sin(g.a))<16&&abs(u*sin(g.a)+v*cos(g.a)-1)<5.5)y=max(y,.16)
-  }
+  y=eastFloorAt(x,z,y)
+  const paving=gymPaving(x,z,y)
+  if(paving!==null)return paving
   if(insideSports(x,z)||onWestCourts(x,z))y=max(ground(x,z)+.38,y)
   return y
 }
@@ -645,7 +649,7 @@ function free(x,z){
   if(x<-1365||x>974||z>611||z< -1092||inPond(x,z))return false
   if(mingyuanSteps.blocked(x,z)||abs(x)<17&&z<20&&z>0)return false
   if(abs(x)>15&&abs(x)<56&&z>15&&z<22)return false
-  if(abs(x-310)<40&&abs(z+186)<18||abs(x-470)<27&&abs(z+186)<16)return false
+  if(wendian.blocked(x,z))return false
   if(onLibrarySquare(x,z)){
     const [u,v]=libraryLocal(x,z)
     if(libraryFixtures.some(([a,b,w,d])=>abs(u-a)<w*.5+.26&&abs(v-b)<d*.5+.26))return false
@@ -657,6 +661,7 @@ function free(x,z){
     if(v<46.05&&abs(u)<21.2)return false
     if(v<54&&abs(u)<22&&abs(u-Math.round(u/5.28)*5.28)<.91&&(v<47.2||v>51.7))return false
   }
+  if(eastTrackBlocked(x,z))return false
   if(inTrack(x,z))return true
   return !inBlock(x,z,.65)
 }
@@ -737,6 +742,7 @@ let shoreStart=null
 function walkMode(on,restore=true,enterPool=false,hill=null,shore=null){
   if(drone.active)drone.exit()
   shoreStart=shore
+  if(building===diningInterior)$('walkHint').textContent=walkHint
   building?.enter(null)
   building=null
   $('lakeStops').hidden=!on||hill!==null||active!==3&&active!==gardenIndex
@@ -744,9 +750,12 @@ function walkMode(on,restore=true,enterPool=false,hill=null,shore=null){
     for(const b of $('lakeStops').children)b.setAttribute('aria-pressed',String(b.dataset.lake===(shore??(active===gardenIndex?'garden':''))))
   }
   $('reading').hidden=true
+  $('mealStops').hidden=true
   $('rooms').hidden=true
   sportsHall.enter(null)
-  $('courts').hidden=true
+  $('courts').hidden=!on||active!==9
+  if(!$('courts').hidden)for(const button of $('courts').children)
+    button.setAttribute('aria-pressed',String(button.dataset.court==='gym-court'))
   hillWalk=on?hill:null
   $('grade').hidden=!hillWalk
   indoor=on&&enterPool
@@ -777,26 +786,39 @@ function walkMode(on,restore=true,enterPool=false,hill=null,shore=null){
   redraw()
 }
 let building=null
+const walkHint=$('walkHint').textContent,mealTimes=$('mealStops').querySelectorAll('[data-minute]')
 function showRoom(name){
   $('photoPlace').textContent=building.plans[name].label
+  if(building===diningInterior){
+    $('mealStops').hidden=false
+    $('walkHint').textContent=building.plans[name].label+'　·　模拟布局与客流'
+    displayTime()
+    return
+  }
   const buttons=$(building===libraryInterior?'reading':'rooms')
   buttons.hidden=false
   for(const button of buttons.children)button.setAttribute('aria-pressed',String(button.dataset.room===name))
 }
 function enterRoom(name){
-  const library=Object.hasOwn(libraryInterior.plans,name),index=library?4:peachIndex
+  const library=Object.hasOwn(libraryInterior.plans,name),meal=diningInterior.plans[name]
+  const index=meal?.index??(library?4:peachIndex)
   if(active!==index)go(index,true)
   walkMode(true)
-  building=library?libraryInterior:softwareInterior
+  building=meal?diningInterior:library?libraryInterior:softwareInterior
   building.enter(name)
   indoor=true
   showRoom(name)
 }
 function leaveBuilding(){
   const library=building===libraryInterior
+  const door=building===diningInterior&&building.plans[building.name]
   const side=library?Math.sign(libraryLocal(state.target.x,state.target.z)[0]):0
   walkMode(true)
-  if(library){
+  if(door){
+    const [x,z]=door.at(0,door.reach+.96)
+    state.target.set(x,floorAt(x,z)+1.86,z)
+    state.yaw=door.a+PI
+  }else if(library){
     state.target.set(...libraryPoint(side*2.64,libraryInterior.landing+1.86,47.6))
     state.yaw=libraryAngle+PI
   }else{
@@ -809,10 +831,25 @@ function leaveBuilding(){
 }
 $('schoolEnter').onclick=()=>enterRoom('software-lobby')
 $('libraryEnter').onclick=()=>enterRoom('library-hall')
+$('diningEnter').onclick=()=>enterRoom(diningDoors.find(door=>door.index===active).name)
+$('mealExit').onclick=leaveBuilding
+for(const b of $('mealStops').querySelectorAll('[data-meal]'))b.onclick=()=>{
+  diningInterior.jump(b.dataset.meal);redraw()
+}
+for(const b of mealTimes)b.onclick=()=>{
+  pauseSun();setMinute(Number(b.dataset.minute));redraw()
+}
 for(const button of document.querySelectorAll('[data-room]'))button.onclick=()=>enterRoom(button.dataset.room)
 function enterCourt(name){
   if(active!==9)go(9,true)
   walkMode(true)
+  if(name==='gym-court'){
+    const [x,z]=gymPoint(-21,0)
+    state.target.set(x,floorAt(x,z)+1.86,z)
+    state.yaw=eastAngle-PI/2;state.pitch=-.18
+    $('photoPlace').textContent='体育馆中庭'
+    return
+  }
   sportsHall.enter(name)
   indoor=true
   $('photoPlace').textContent=sportsHall.plans[name].label
@@ -854,6 +891,10 @@ function motion(dt){
       }else if(!indoor&&softwareInterior.atDoor(u.x,u.z)){enterRoom('software-lobby');return true}
       if(!indoor&&libraryInterior.atDoor(u.x,u.z)){enterRoom('library-hall');return true}
       if(!indoor&&sportsHall.atDoor(u.x,u.z)){enterCourt('basketball');return true}
+      if(!indoor){
+        const hall=diningInterior.atDoor(u.x,u.z)
+        if(hall){enterRoom(hall);return true}
+      }
     }
     u.y=floorAt(u.x,u.z)+1.86
   }else pan(x*dv,z*dv)
@@ -897,6 +938,7 @@ addEventListener('keydown',e=>{
   if(!walking&&['ArrowRight','ArrowLeft'].includes(e.key)){if(!e.repeat)step(e.key==='ArrowRight'?1:-1);return}
   if(e.code==='KeyR'){if(building)enterRoom(building.name);else if(sportsHall.name)enterCourt(sportsHall.name);else if(walking)walkMode(true,true,indoor,hillWalk,shoreStart);else go(active);return}
   if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(e.code)){
+    if(!e.code.startsWith('Shift'))studio.follow=null
     e.preventDefault();interrupt();keys.add(e.code);redraw()
   }
 })
@@ -929,7 +971,8 @@ canvas.onpointermove=e=>{
     state.yaw-=dx*(walking?.0047:.004)
     if(!walking&&detailView){
       state.yaw=clamp(state.yaw,detailView.facing-.93,detailView.facing+.93)
-      state.pitch=clamp(state.pitch+dy*.004,detailView===studio.details.eaves?.07:-.58,.58)
+      state.pitch=detailView.water?clamp(state.pitch+dy*.004,.017,1.53):
+        clamp(state.pitch+dy*.004,detailView===studio.details.eaves?.07:-.58,.58)
     }else state.pitch=walking?clamp(state.pitch+dy*.004,-1.27,1.2):clamp(state.pitch+dy*.004,fieldView?-.46:-.07,1.51)
   }
   p.x=e.clientX;p.y=e.clientY;lastGesture=performance.now();redraw()
@@ -948,15 +991,17 @@ function releaseStick(){joy.x=joy.y=0;stick.firstChild.style.transform=''}
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);updateStick(e)}
 stick.onpointermove=updateStick;stick.onlostpointercapture=releaseStick
 function drawCamera(){
-  const {target,yaw,pitch,r}=state
+  const {yaw,pitch,r}=state
+  const target=detailView===studio.details.swans&&!walking&&!drone.active?zehuSwim.follow(state.target):state.target
   if(walking||drone.active){
     if(hillWalk)showGrade(target.x,target.z,yaw)
     camera.position.copy(target)
     camera.rotation.order='YXZ';camera.rotation.set(-pitch,yaw,0)
   }else{
     camera.position.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)).multiplyScalar(r).add(target)
-    const clearance=fieldView===2?.62:active===roseIndex&&roseClose?1.14:3.5
-    camera.position.y=max(camera.position.y,ground(camera.position.x,camera.position.z)+clearance)
+    const clearance=detailView?.clearance??(fieldView===2?.62:active===roseIndex&&roseClose?1.14:3.5)
+    const overLake=detailView?.water&&containsPoint(camera.position.x,camera.position.z,campusSites['泽湖1'])
+    camera.position.y=max(camera.position.y,overLake?zehuTrail.upper+.25:ground(camera.position.x,camera.position.z)+clearance)
     camera.lookAt(target)
   }
   const near=walking?.1:clamp(r*.009,.38,23)
@@ -1000,7 +1045,9 @@ function tick(now){
   const students=!reduced&&!resources.constrained&&quality!=='eco'&&campusLife.near(camera.position)
   const raining=campusWeather.playing&&(!reduced||campusWeather.mode==='clearing')
   const windCups=!reduced&&!resources.constrained&&quality!=='eco'&&weatherStation.near(camera.position)
-  const live=studio.open?studio.live:!modal.open&&!sportsHall.name&&!building&&(spraying||meadow||waveMotion||transit||students||raining||windCups)
+  const swimming=detailView?.water&&!walking&&!drone.active&&!reduced&&!resources.constrained&&quality!=='eco'
+  const dining=building===diningInterior&&!reduced&&!resources.constrained&&quality!=='eco'
+  const live=studio.open?studio.live:!modal.open&&(dining||!sportsHall.name&&!building&&(spraying||meadow||waveMotion||transit||students||raining||windCups||swimming))
   if(wasMoving&&prevFrame&&!resources.due(now)){
     raf=requestAnimationFrame(tick);return
   }
@@ -1052,13 +1099,17 @@ function tick(now){
   else if(automatic){
     waterTimer=setTimeout(redraw,max(40,rideStart+7800-performance.now()))
   }else if(live){
-    waterTimer=setTimeout(redraw,quality==='eco'||resources.constrained?raining?96:300:raining||students?32:spraying||meadow||transit||windCups?55:130)
+    waterTimer=setTimeout(redraw,dining?42:quality==='eco'||resources.constrained?raining?96:300:raining||students||swimming?32:spraying||meadow||transit||windCups?55:130)
   }
 }
 function renderCampus(moving){
-  if(studio.follow)campusLife.track(studio.follow,state)
+  if(studio.follow){
+    if(studio.follow.startsWith('lunch-'))afterClass.track(studio.follow)
+    else campusLife.track(studio.follow,state)
+  }
   drawCamera()
   const interior=building??sportsHall
+  if(!interior.name||building===diningInterior)campusLife.update(camera.position)
   if(interior.name){
     if(!studio.open)project()
     renderer.info.reset()
@@ -1074,7 +1125,6 @@ function renderCampus(moving){
   weatherStation.update(camera,breezeTime.value)
   qinghePlants.update(camera.position)
   updatePedestrianLOD(camera.position)
-  campusLife.update(camera.position)
   showBeds(camera.position,moving)
   roseGarden.update(camera.position)
   yunshan.update(camera.position)
@@ -1120,7 +1170,7 @@ studio.init()
 drone.init()
 paintMap()
 resize()
-const entryView={'#peach':peachIndex,'#roses':roseIndex,'#west-track':spots.findIndex(s=>s.name==='呈西体育场'),'#east-track':6,'#library':4,'#fountain':4,'#east':8,'#gym':9,'#gate':10,'#map':count,'#lake':3,'#main':0,'#sunset':3,'#lanterns':3}
+const entryView={'#wendian':5,'#peach':peachIndex,'#roses':roseIndex,'#west-track':spots.findIndex(s=>s.name==='呈西体育场'),'#east-track':6,'#library':4,'#fountain':4,'#east':8,'#gym':9,'#gate':10,'#map':count,'#lake':3,'#main':0,'#sunset':3,'#lanterns':3}
 entryView['#software-yard']=peachIndex
 for(const site of diningSites)entryView['#'+site.key]=spots.findIndex(s=>s.name===site.name)
 spots.forEach((spot,i)=>{
@@ -1133,8 +1183,8 @@ function startView(instant){
   const hill=location.hash.slice(1)
   const flight=['drone','drone-night','cruise'].includes(hill)
   const shore=Object.hasOwn(zehuTrail.stops,hill)&&hill!=='garden'
-  const court=Object.hasOwn(sportsHall.plans,hill)
-  const room=Object.hasOwn(softwareInterior.plans,hill)||Object.hasOwn(libraryInterior.plans,hill)
+  const court=hill==='gym-court'||Object.hasOwn(sportsHall.plans,hill)
+  const room=Object.hasOwn(softwareInterior.plans,hill)||Object.hasOwn(libraryInterior.plans,hill)||Object.hasOwn(diningInterior.plans,hill)
   if(!instant&&!flight&&!preset&&!shore&&!court&&!room&&hill!=='lavender'&&!Object.hasOwn(hillStarts,hill)&&!Object.hasOwn(entryView,location.hash))return
   if(studio.busy)return
   if($('proof').open)$('proof').close()
@@ -1166,7 +1216,7 @@ function startView(instant){
   else if(hill==='observatory'||hill==='sundial'){pauseSun();setMinute(hill==='sundial'?872:945)}
   else if(fountainClose||location.hash==='#library'){pauseSun();setMinute(968)}
   else if(spots[entryView[location.hash]]?.gate){pauseSun();setMinute(spots[entryView[location.hash]].gate.time)}
-  else if(['dining','dorm','ball'].includes(spots[entryView[location.hash]]?.type)){pauseSun();setMinute(873)}
+  else if(hill==='wendian'||['dining','dorm','ball'].includes(spots[entryView[location.hash]]?.type)){pauseSun();setMinute(873)}
   else if(instant||lakeClose)setLight(location.hash==='#sunset'?1:2)
   go(entryView[location.hash]??9,instant)
 }

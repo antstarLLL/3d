@@ -8,7 +8,6 @@ const sportsHall=(()=>{
   }
   const Z=13.6
   let current=null
-  const local=(x,z)=>[(x+973)*c-(z+357)*s,(x+973)*s+(z+357)*c]
   const ink='#153e51',gold='#edb449',white='#fffcf1'
   function lettering(g,text,x,y,h,color,width){
     g.fillStyle=color;g.font='bold '+h+'px "Noto Sans CJK SC",sans-serif'
@@ -422,8 +421,8 @@ const sportsHall=(()=>{
     plans,
     get name(){return current},
     atDoor(x,z){
-      const [u,v]=local(x,z)
-      return u>=-40.95&&u< -39&&abs(v)<2.23
+      const [u,v]=gymLocal(x,z)
+      return (u>=-40.95&&u< -39&&abs(v)<2.23)||(u> -26.64&&u<=-25.25&&abs(v)<1.21)
     },
     enter(name){
       if(current&&!name)renderer.shadowMap.needsUpdate=true
@@ -436,12 +435,12 @@ const sportsHall=(()=>{
       state.yaw=eastAngle+yaw;state.pitch=pitch;state.r=0
     },
     free(x,z){
-      const [u,v]=local(x,z),room=rooms[current]
+      const [u,v]=gymLocal(x,z),room=rooms[current]
       return room.free(u,v-room.plan.wing)
     },
     floor(x,z){
       if(current!=='basketball')return 0
-      const [,v]=local(x,z)
+      const [,v]=gymLocal(x,z)
       return clamp((abs(v-plans.basketball.wing)-9.18)/.61,0,6)*.32
     },
     render(moving){

@@ -37,23 +37,22 @@ const softwareSchool=(()=>{
   }
   // Reuse the campus light map on the stone and add the two downlights
   // beneath the portal. Their spill fades before reaching the upper floors.
-  const limestone=CampusRender.stone(.89)
-  const surface=limestone.onBeforeCompile
-  limestone.customProgramCacheKey=()=>'software-limestone'
-  limestone.onBeforeCompile=(shader,renderer)=>{
-    surface(shader,renderer)
-    pathLighting(shader,'stonePoint')
-    shader.uniforms.porchPower=facadeLight
-    schoolFinish.limestone(shader)
-    shader.fragmentShader='uniform float porchPower;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec2 p=mat2(${c},${s},${-s},${c})*(stonePoint.xz-vec2(${x},${z}));
-      vec3 q=vec3(abs(p.x)-1.71,stonePoint.y-${level+5.33},p.y+5.12);
-      float spot=(1.-smoothstep(.0,.45,q.y))*exp(-dot(q.xz,q.xz)*.17-abs(q.y)*.26);
-      outgoingLight+=porchPower*vec3(.72,.42,.19)*diffuseColor.rgb*spot;
-      #include <opaque_fragment>`)
+  const porch={x:1.71,y:5.33,z:-5.12}
+  function stoneMaterial(reveal){
+    const material=CampusRender.stone(.89)
+    const surface=material.onBeforeCompile
+    material.customProgramCacheKey=()=>reveal?'software-reveal':'software-limestone'
+    material.onBeforeCompile=(shader,renderer)=>{
+      surface(shader,renderer)
+      pathLighting(shader,'stonePoint')
+      schoolFinish.limestone(shader,reveal)
+      schoolFinish.porch(shader,porch)
+    }
+    return material
   }
-  function stone(u,h,v,w,height,d,color=cream){
-    block(color,u,h,v,w,height,d,limestone)
+  const limestone=stoneMaterial(false),windowStone=stoneMaterial(true)
+  function stone(u,h,v,w,height,d,color=cream,material=limestone){
+    block(color,u,h,v,w,height,d,material)
   }
   function bar(u,h,v,w,height,d=.073,color=metal){
     block(color,u,h,v,w,height,d,casing)
@@ -78,21 +77,26 @@ const softwareSchool=(()=>{
     block(0x423837,u,h,v+.043,w+.2,height+.18,.128)
     glassAt(u,h,v+.12,w,height,'plane',lit)
     for(const d of sides){
-      stone(u+d*(w/2+.118),h,v+.149,.195,height+.29,.351)
+      stone(u+d*(w/2+.118),h,v+.149,.195,height+.29,.351,cream,windowStone)
       bar(u+d*w*.23,h,v+.148,.047,height)
     }
     bar(u,h+height*.22,v+.152,w,.057)
-    stone(u,h-height*.5-.091,v+.206,w+.54,.157,.51)
-    stone(u,h+height*.5+.101,v+.155,w+.49,.16,.36)
+    stone(u,h-height*.5-.091,v+.206,w+.54,.157,.51,cream,windowStone)
+    stone(u,h+height*.5+.101,v+.155,w+.49,.16,.36,cream,windowStone)
   }
   function arched(u,v,bottom,h,r){
     const y=bottom+h
     block(0x353337,u,bottom+h/2,v+.036,2*r+.095,h+.04,.09)
     glassAt(u,bottom+h/2,v+.102,2*r,h)
     glassAt(u,y,v+.102,2*r,2*r,'schoolFan')
-    arch(u,level+y,v+.135,r,r>.9?.245:.104,.28)
+    const ring=r>.9?.245:.104,stones=[0xebe1ce,0xf0e7d6,0xe6dece,0xf0e6d5]
+    for(let j=0;j<12;j++){
+      const t=(j+.5)*PI/12
+      part('box',stones[j%4],u+cos(t)*(r+ring/2),level+y+sin(t)*(r+ring/2),v+.135,
+        ring,(r+ring)*.269,.28,0,windowStone,0,t)
+    }
     for(const d of sides){
-      stone(u+d*(r+.075),bottom+h/2,v+.124,.15,h,.28)
+      stone(u+d*(r+.075),bottom+h/2,v+.124,.15,h,.28,cream,windowStone)
       bar(u+d*r*.43,bottom+h/2,v+.127,.05,h)
     }
     bar(u,y,v+.126,r*2,.081)
@@ -102,7 +106,7 @@ const softwareSchool=(()=>{
     }
     const rows=Math.ceil(h/1.52)
     for(let i=1;i<rows;i++)bar(u,bottom+i*h/rows,v+.134,2*r,.086)
-    stone(u,bottom-.071,v+.16,2*r+.37,.156,.41,ash)
+    stone(u,bottom-.071,v+.16,2*r+.37,.156,.41,ash,windowStone)
   }
   function wingBlock(d){
     const u=27.91*d
@@ -236,8 +240,8 @@ const softwareSchool=(()=>{
         part('crown',j%3?0x698434:0x435823,2.54*d+.215*sin(t),landing+.92+.21*sin(j*4),
           -5.37+.215*cos(t),.073,.047,.191,t,matte,.42+.34*sin(j))
       }
-      warmPool(d*1.71,landing,-4.35,4.73,5.2)
-      part('disk',0xffe1b9,d*1.71,level+5.33,-5.12,.132,.048,.132,0,lightMat)
+      warmPool(d*porch.x,landing,-4.35,4.73,5.2)
+      part('disk',0xffe1b9,d*porch.x,level+porch.y,porch.z,.132,.048,.132,0,lightMat)
     }
     plaque(-1,'云南大学软件学院')
     plaque(1,'云南大学人工智能学院')
@@ -287,7 +291,6 @@ const softwareSchool=(()=>{
   const outline=[[41.7,0],[wing,0],[wing,-8.6],[tower,-8.6],[tower,-4.4],[portal,-4.4],
     [portal,-6.5],[-portal,-6.5],[-portal,-4.4],[-tower,-4.4],[-tower,-8.6],[-wing,-8.6],[-wing,0],[-39,0],...yard.back].map(p=>front(...p))
   function build(){
-    forms.schoolFan=new T.CircleGeometry(.5,32,0,PI)
     forms.schoolRound=new T.CircleGeometry(.5,40)
     frame(x,z,a,()=>{
       court()

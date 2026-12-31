@@ -2,6 +2,7 @@
 // are scenic estimates. Form the banks before roads and ground are sampled.
 const zehuTrail=(()=>{
   const rise=1.48,upper=zehuLower+rise
+  const poemView=[],readingPath=[]
   const stops={
     grove:[493.91,358.51,.42,.09],
     cascade:[464.35,359.24,.589,.12],
@@ -225,25 +226,42 @@ const zehuTrail=(()=>{
     for(const [x,z] of [[468,342],[470,348],[470.4,356.2],[475,360],[454.1,354.4],[448,361],[442,378]]){
       tree(x,z,6.93+.65*cos(z),'willow')
     }
-    for(let i=0;i<11;i++){
-      const x=296.45+2.19*i,z=407+3.27*i
-      if(!inBlock(x,z,1.45))tree(x,z,6.76+1.33*sin(i*2.44),i%4?'elm':'pine',ground(x,z))
+    // Tree cover along both sides of the curving lakeside reading path.
+    for(const [i,[x,z]] of readingPath.entries()){
+      for(const d of sides){
+        const u=x+d*(d<0?6.4:5.2)+.72*cos(i*4),v=z-3.92*d+sin(i*3.57)
+        if(!inBlock(u,v,1.45)&&!nearWater(u,v)){
+          if(d<0||i%2===0)tree(u,v,9.64+1.48*sin(i*2.44),i%4?'elm':'pine',ground(u,v))
+          for(let k=0;k<4;k++){
+            const a=u+1.06*cos(k*2.4),b=v+1.23*sin(k*2.4)
+            if(roadFloor(a,b)===-Infinity&&!nearWater(a,b))hedge(a,soilHeight(a,b),b,.69+.23*cos(i+k))
+          }
+        }
+      }
     }
   }
-  // A single atlas of illustrative, unsigned panels. No unverified names
-  // or purported historical transcripts. Each slab samples one atlas cell.
+  // One atlas for the walk. Only the two published lines are transcribed.
+  // Printed names, position and lettering are interpretive throughout.
   function tabletAtlas(count){
-    const titles=['东陆碑廊','会泽百家','至公天下','云山','泽湖','晚翠园','明远楼','东陆大学','云南大学','钟楼','书香']
+    const titles=['东陆碑廊','会泽百家','至公天下','东陆大学','云南大学','梅贻琦','熊庆来','冯友兰','钱穆','东陆碑廊']
     const size=resources.constrained?256:512,cols=4,rows=Math.ceil(count/cols)
     const map=texture(size*cols,size*rows,(g,w,h)=>{
-      g.fillStyle='#414743';g.fillRect(0,0,w,h)
+      g.fillStyle='#343a38';g.fillRect(0,0,w,h)
+      const pixels=g.getImageData(0,0,w,h),data=pixels.data
+      let grain=91357
+      for(let k=0;k<data.length;k+=4){
+        grain=(Math.imul(grain,1664525)+1013904223)>>>0
+        const v=(grain>>>28)-8+(grain%53===0?23:0)
+        data[k]+=v;data[k+1]+=v;data[k+2]+=v
+      }
+      g.putImageData(pixels,0,0)
       for(let i=0;i<count;i++){
         g.save();g.translate(i%cols*size,floor(i/cols)*size);g.scale(size/512,size/512)
-        const title=titles[i%titles.length]
+        const title=titles[i%titles.length],poem=i===count-1
         g.strokeStyle='#a3a18e';g.lineWidth=3;g.strokeRect(14,14,484,484)
         g.lineWidth=1;g.strokeRect(22,22,468,468)
         // Engraved mountain contours, cut in increasingly fine lines.
-        for(let j=0;j<17;j++){
+        for(let j=0;!poem&&j<17;j++){
           g.strokeStyle=j%3?'#929080':'#b1afa0'
           g.beginPath()
           for(let x=26;x<488;x+=3){
@@ -253,11 +271,25 @@ const zehuTrail=(()=>{
           g.stroke()
         }
         g.textAlign='center';g.textBaseline='middle'
-        g.font='bold 117px "STKaiti","KaiTi","Noto Serif CJK SC",serif'
-        for(let k=0;k<title.length;k++){
-          const x=title.length===4?(k<2?336:184):256,y=title.length===3?103+k*106:135+k%2*153
-          g.fillStyle='#282f2d';g.fillText(title[k],x-2,y-3)
-          g.fillStyle='#d8ceb1';g.fillText(title[k],x,y)
+        function column(text,x,y,step,height){
+          g.font='600 '+height+'px "STKaiti","KaiTi","Noto Serif CJK SC",serif'
+          for(let k=0;k<text.length;k++){
+            const v=y+k*step
+            g.fillStyle='#131817';g.fillText(text[k],x-1.8,v-2.2)
+            g.fillStyle='#ddd9c9';g.fillText(text[k],x,v)
+          }
+        }
+        if(poem){
+          column('滇越道中和寅恪',417,75,41,32)
+          column('新梦迷离思旧梦',313,78,59,53)
+          column('故乡沦落况他乡',226,78,59,53)
+          column('刘文典',126,235,43,35)
+          column('节选',126,384,31,24)
+        }else if(title.length===4){
+          column(title.slice(0,2),336,135,153,117)
+          column(title.slice(2),184,135,153,117)
+        }else{
+          column(title,256,title.length===3?103:135,title.length===3?106:153,105)
         }
         g.fillStyle='#a04d3d';g.fillRect(46,242,42,77)
         g.font='bold 29px serif';g.fillStyle='#e3cdad'
@@ -286,5 +318,5 @@ const zehuTrail=(()=>{
     }
   }
 
-  return {grade,build,tabletAtlas,reserved,blocked,floorAt,upper,rise,stops}
+  return {grade,build,tabletAtlas,reserved,blocked,floorAt,upper,rise,stops,poemView,readingPath}
 })()

@@ -2,11 +2,11 @@
 // larger land parcels in campusBlocks. +z faces the main pedestrian approach.
 const diningSites=[
   {key:'qiuyuan',name:'楸苑食堂',area:'楸苑',x:-712.3,z:-569.1,a:3.25,
-    text:'从桂苑沿路走来，浅色屋顶中间的方形天窗就是楸苑食堂。',at:[0,6,5],eye:[14,46,119],foot:[-6,47]},
+    text:'从桂苑沿路走来，浅色屋顶中间的方形天窗就是楸苑食堂。',at:[0,6,5],eye:[14,46,119],approach:14},
   {key:'zhiwei',name:'知味堂',area:'楠苑',x:-137.5,z:-777.1,a:-.51,
-    text:'楠湖西侧的知味堂，临街一面沿着路口折转。',at:[5,6,22],eye:[-7,27,86],portrait:[[11,7,40],[-6,23,89]],foot:[13,54]},
+    text:'沿着玻璃幕墙下的宽台阶走到门前，左侧砖墙上竖排着知味堂三个字。',at:[5,6,22],eye:[-7,27,86],portrait:[[11,7,40],[-6,23,89]],approach:12},
   {key:'yuwei',name:'馀味堂',area:'梓苑',x:533.5,z:133.4,a:2.92,
-    text:'青灰色屋面下，圆弧拱廊从楼梯塔延伸到转角。',at:[9,6,14],eye:[57,9,64],portrait:[[31,7,22],[48,23,110]],foot:[39,41]},
+    text:'从玻璃楼梯塔前沿七跨拱廊走到转角，抬头可以看到楼梯的折返。',at:[9,6,14],eye:[57,9,64],portrait:[[31,7,22],[48,23,110]],approach:17},
   {key:'guiyuan',name:'桂苑',area:'学生公寓',x:-853,z:-718,a:-.314,
     text:'六栋宿舍沿路排开，楼间步道通向楸苑食堂一侧。',at:[0,6,0],eye:[-134,92,-159],foot:[0,22]},
   {key:'ziyuan',name:'梓苑新宿舍',area:'学生公寓',x:678.6,z:147.3,a:-.24,
@@ -16,12 +16,33 @@ for(const site of diningSites)site.y=ground(site.x,site.z)
 function sitePoint(site,x,y,z){
   return [site.x+x*cos(site.a)+z*sin(site.a),site.y+y,site.z+z*cos(site.a)-x*sin(site.a)]
 }
-function studentBookmark(site){
+// Each entrance uses the tangent of its own facade. Positive v faces the plaza.
+function diningDoor(style,x,z,turn,u,v,rise,reach,width){
+  const site=diningSites[style],a=site.a+turn,c=cos(a),s=sin(a)
+  const [ox,landing,oz]=sitePoint(site,x+u*cos(turn)+v*sin(turn),rise,z+v*cos(turn)-u*sin(turn))
+  return {name:site.key+'-hall',label:site.name+' · 一楼',style,index:12+style,
+    ox,oz,a,landing,reach,width,
+    local:(x,z)=>[(x-ox)*c-(z-oz)*s,(x-ox)*s+(z-oz)*c],
+    at:(u,v)=>[ox+u*c+v*s,oz+v*c-u*s]}
+}
+const zhiweiSteps={start:5.56,tread:.56,rise:.16,count:4}
+const diningDoors=[
+  diningDoor(0,2.02,32.86,0,0,0,.24,1.44,18),
+  diningDoor(1,11,40.5,Math.atan2(9,26),1.15,.59,.24+zhiweiSteps.count*zhiweiSteps.rise,.74,21.6),
+  diningDoor(2,11,2,PI/4,0,26.4,.24,1.85,5.4)
+]
+function studentBookmark(site,index){
   const at=sitePoint(site,...site.at),eye=sitePoint(site,...site.eye)
-  const [x,,z]=sitePoint(site,site.foot[0],0,site.foot[1])
+  const door=diningDoors[index]
+  let foot
+  if(door)foot=[...door.at(0,site.approach),door.a]
+  else{
+    const [x,,z]=sitePoint(site,site.foot[0],0,site.foot[1])
+    foot=[x,z,Math.atan2(x-at[0],z-at[2])]
+  }
   return {name:site.name,area:site.area,text:site.text,type:site.area==='学生公寓'?'dorm':'dining',
     at,eye,portrait:site.portrait?.map(p=>sitePoint(site,...p)),pin:sitePoint(site,0,site.area==='学生公寓'?25:21,0),
-    foot:[x,z,Math.atan2(x-at[0],z-at[2])],look:-.14}
+    foot,look:door?-.085:-.14}
 }
 // Keep the source parcels clear for entrances and footpaths. Collision and the
 // map use the individual buildings, not the full area of each parcel.
@@ -34,6 +55,12 @@ function studentDistrict(){
     const draw={qiuyuan:qiuyuanHall,zhiwei:zhiweiHall,yuwei:yuweiHall}[site.key]
     if(draw)frame(site.x,site.z,site.a,()=>draw(site.y))
   }
+  for(const {ox,oz,a,landing:y} of diningDoors)frame(ox,oz,a,()=>{
+    box(0x24504f,0,y+2.66,.16,2.48,.42,.12,0,casing)
+    sign('一楼餐厅',0,y+2.66,.23,1.31,.39,'#fff6d3','sans-serif',1024)
+    box(0x1b2930,0,y+1.22,.16,3.24,2.44,.09,0,casing)
+    for(const s of sides)box(0x344347,s*1.62,y+1.23,.2,.08,2.46,.13,0,casing)
+  })
   // A low retail building across the road, set back from the curved entrance.
   frame(541,45,-.14,()=>{
     const y=ground(541,45)
@@ -48,13 +75,13 @@ function studentDistrict(){
   // Six and three separate slabs were visible under construction. The parcel
   // numbers and the construction lot numbers are not individual door numbers.
   const rows=[
-    {a:-.314,len:59,homes:[[-754,-689],[-794,-700],[-831,-710],[-875,-723],[-913,-734],[-953,-747]]},
+    {a:-.314,len:59,panels:true,homes:[[-754,-689],[-794,-700],[-831,-710],[-875,-723],[-913,-734],[-953,-747]]},
     {a:-.24,len:54,homes:[[718,156],[679,147],[640,139]]},
     {a:.107,len:48,older:true,homes:[[-531,-686],[-569,-685],[-608,-680],[-646,-673],[-685,-669]]},
     {a:.196,len:55,older:true,homes:[[-831,-546],[-884,-531],[-937,-520]]}
   ]
   for(const row of rows)for(const [x,z] of row.homes)
-    frame(x,z,row.a+PI/2,()=>residenceWing(ground(x,z),row.len,row.older))
+    frame(x,z,row.a+PI/2,()=>residenceWing(ground(x,z),row))
   // Public walks between and along the ends of the separate wings.
   for(const [i,span,reach] of [[3,237,35],[4,112,32]]){
     const site=diningSites[i]
@@ -69,6 +96,7 @@ function studentDistrict(){
       }
       const lanes=i===3?[-80,-40,0,40,80]:[-20,20]
       for(const x of lanes)box(0xc5b9aa,x,site.y+.04,0,3.5,.23,reach*2,0,stoneFinish)
+      residenceLife(site)
     })
   }
   seed=prior
@@ -113,15 +141,17 @@ function diningWing(x,y,z,w,d){
     roof(0,y+15,0,w,d,2.8,0x535b65)
   })
 }
-function forecourt(x,y,z,w,d){
+function forecourt(x,y,z,w,d,openLeft=false){
   box(0xd8c9b3,x,y-.32,z,w,1.12,d,0,stoneFinish)
   for(const s of sides){
+    if(openLeft&&s<0)continue
     const u=x+s*(w/2-3.85)
     box(0xb6a58f,u,y+.39,z,4.87,.39,d-4,0,stoneFinish)
     box(0x748841,u,y+.61,z,4.65,.17,d-4.21)
     for(let j=0;j<3;j++)tree(u,z+(j-1)*(d-9)*.5,7.6+.7*sin(u+j),'elm',y+.72)
     lamp(u-3*s,y+.24,z+d/2-2.9)
-    for(let j=0;j<2;j++)pedestrian(x+s*(3.4+1.23*j),y+.24,z+1.35*j+s*1.7,s*1.24)
+    // Leave the diagonal route from the crossing to the stair clear.
+    for(const side of sides)pedestrian(x+s*(8.8+.54*side),y+.24,z+side*.32,-s*side*1.1,'chatting')
   }
 }
 function qiuyuanHall(y){
@@ -158,7 +188,7 @@ function qiuyuanHall(y){
     const x=i*2.02
     box(0x253b42,x,y+2.23,32.58,1.96,3.91,.1)
     windowPane(x,y+2.24,32.7,1.92,3.88)
-    box(0xf2d497,x+.67,y+1.56,32.93,.066,.61,.089,0,casing)
+    if(i!==1)box(0xf2d497,x+.67,y+1.56,32.93,.066,.61,.089,0,casing)
   }
   for(let j=-3;j<=3;j++)box(plaster,j*4.55,y+2.39,35.55,.55,4.57,.57)
   forecourt(0,y,40,54,16.8)
@@ -169,6 +199,17 @@ function qiuyuanHall(y){
     box(0x7c8b54,s*34,y+.28,40.5,11,.54,6)
     for(let j=0;j<6;j++)hedge(s*(29+j*1.9),y+.54,41.6,1.14)
   }
+}
+// Only the entrance flight projects beyond the original street outline.
+function diningFloor(x,z,y){
+  const q=diningSites[1],dx=x-q.x,dz=z-q.z
+  if(abs(dx)>60||abs(dz)>60)return y
+  const u=dx*cos(q.a)-dz*sin(q.a)-11,v=dx*sin(q.a)+dz*cos(q.a)-40.5
+  const angle=Math.atan2(9,26),across=u*cos(angle)-v*sin(angle)
+  const depth=u*sin(angle)+v*cos(angle)
+  if(abs(across-1.15)>12.01||depth<0)return y
+  const {start,tread,rise,count}=zhiweiSteps
+  return max(y,q.y+.24+rise*clamp((start-depth)/tread,0,count))
 }
 function zhiweiHall(){
   // Chamfered north entrance and oblique service wing beside Nan Lake.
@@ -181,13 +222,43 @@ function zhiweiHall(){
     const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length],w=hypot(x-u,z-v)
     frame((x+u)/2,(z+v)/2,Math.atan2(v-z,x-u),()=>{
       box(0xb46549,0,7.42,-.29,w+.3,14.94,.58,0,masonry)
-      diningFacade(w,0,3,i===1,i===1)
-      box(0x49484b,0,15.26,0,w+.36,.65,.78)
-      if(i===1){
-        box(0xa1563b,0,6.28,.51,20,2.58,.8,0,masonry)
-        sign('知味堂',0,6.32,.97,8,2.42,'#ffdf93')
-        lanternRoof(0,14.86,1.48,18,3.42)
-        forecourt(0,0,7.16,35,15)
+      if(i!==1){
+        diningFacade(w,0,3,false)
+        box(0x49484b,0,15.26,0,w+.36,.65,.78)
+      }else{
+        // The entrance photograph shows one tall glazed screen recessed in
+        // a deep brick frame, with the name running down its left pier.
+        const left=-w/2, right=w/2, pier=3.4, gw=w-pier-1.1, gx=pier/2-.55
+        box(0xaf5b40,left+pier/2,7.55,.28,pier,15.1,1.15,0,masonry)
+        box(0xaf5b40,right-.55,7.55,.28,1.1,15.1,1.15,0,masonry)
+        box(0xd8c1a6,gx,14.7,.45,gw,1.0,1.5)
+        windowPane(gx,7.25,.34,gw,13.7)
+        const pitch=gw/20
+        for(let j=-10;j<=10;j++)
+          box(0x465052,gx+j*pitch,7.25,.53,.075,13.7,.12,0,casing)
+        for(let h=3.81;h<14.1;h+=1.14)
+          box(0x465052,gx,h,.54,gw,.075,.12,0,casing)
+        for(const h of [7.8,10.08])for(let j=-9;j<10;j+=3){
+          const x=gx+(j+.5)*pitch
+          part('box',0x385360,x,h,.78,pitch-.06,1.12,.06,0,casing,-.41)
+          box(0x1f2e37,x,h-.52,1,pitch,.081,.086,0,casing)
+        }
+        for(const s of sides)for(const j of [-6,0,6]){
+          const x=gx+j*pitch+s*.095
+          box(0xd3cfc2,x,2.28,.675,.043,.83,.056,0,casing)
+        }
+        for(let j=0;j<3;j++){
+          const word=sign('知味堂'[j],left+pier*.51,12.3-j*2.15,.91,1.65,1.75,'#343536')
+          word.material.map.repeat.x=.125;word.material.map.offset.x=.4375
+        }
+        box(0x607379,gx,4.46,1.3,gw,.087,2.15,0,casing)
+        for(let j=-10;j<=10;j++)box(iron,gx+j*pitch,4.33,1.34,.096,.19,2.37,0,casing)
+        const {start,tread,rise,count}=zhiweiSteps
+        for(let j=0;j<count;j++){
+          const depth=start-j*tread,h=(j+1)*rise
+          box(0xccaa86,gx,.24+h*.5,depth/2,gw+1,h,depth,0,stoneFinish)
+        }
+        forecourt(0,0,8.4,39,15,true)
       }
     })
   }
@@ -212,7 +283,13 @@ function zhiweiHall(){
 // The seven shallow arches, stair tower and curved terrace follow the facade
 // photograph on the university's dining page. Each bay has its own tangent.
 function yuweiHall(y){
-  diningWing(-19,y,25,54,14)
+  diningWing(-25,y,25,42,14)
+  // An open gallery joins the stair tower and the dining wing.
+  for(const h of [5.83,10.92,15.23]){
+    box(plaster,.4,y+h,27,9.25,.44,10.38,0,stoneFinish)
+    if(h<15)box(coping,.36,y+h+.66,31.56,9.11,1.07,.46,0,stoneFinish)
+  }
+  for(const u of [-3.87,.14,4.2])box(plaster,u,y+7.74,31.56,.51,15.13,.57,0,stoneFinish)
   diningWing(-39,y,9,14,22)
   diningWing(4,y,10,11,23)
   diningWing(20,y,-3,38,13)
@@ -221,7 +298,11 @@ function yuweiHall(y){
   box(0x836e60,-12,y+6.18,-13,54,12.26,39)
   mark(-12,-13,54,39)
   panelGrid(-12,y+12.63,-6,43,18)
-  lanternRoof(-9,y+12.62,33.96,19,4.9)
+  // A shallow rooflight spans the top of the curved dining hall.
+  frame(11,2,.78,()=>{
+    box(0xa06547,0,y+9.49,17.8,16,2.28,10.9,0,masonry)
+    lanternRoof(0,y+10.6,17.8,16,10.9)
+  })
   // Arc between the two wings, with a continuous coping and glazed roof.
   frame(11,2,0,()=>{
     const angle=PI/14,r=29,w=2*r*Math.tan(angle/2)
@@ -253,15 +334,46 @@ function yuweiHall(y){
       triangle(0xb66f4e,[0,y+8.4,0],[25*sin(a),y+8.4,25*cos(a)],[25*sin(b),y+8.4,25*cos(b)])
     }
   })
+  // The arch is recessed up to the first landing. The stair silhouette
+  // sits behind glazing on both street-facing sides of the tower.
   frame(8,31,0,()=>{
-    mark(0,0,7.3,8.4)
-    box(0xbe6643,0,y+9.84,0,7.3,19.7,8.4,0,masonry)
+    mark(0,-1.5,7.3,5.4)
+    const glazed=new T.MeshPhongMaterial({color:0xa9cadd,transparent:true,opacity:.26,depthWrite:false,side:T.DoubleSide})
+    box(0xa55639,0,y+9.97,-1.68,7.3,19.55,5.04,0,masonry)
+    box(0x3a4547,0,y+10.81,.883,4.28,10.85,.07)
+    gateGlass(0,y+2.53,.93,3.63,4.68)
+    box(iron,0,y+2.5,1.02,.063,4.53,.13,0,casing)
+    box(iron,0,y+3.25,1.02,3.66,.078,.14,0,casing)
+    box(0xc4b298,0,y+.1,2.65,3.51,.22,3.66,0,stoneFinish)
+    for(const s of sides){
+      mark(s*2.7,2.65,1.9,3.1)
+      box(0xbe6643,s*2.7,y+2.85,2.55,1.9,5.7,3.3,0,masonry)
+    }
+    frame(0,3.82,0,()=>gateArchAt(y+3.55,7.3,2.15,.8,1.75,brick,.21))
+    for(const s of sides)box(plaster,s*1.85,y+1.89,4.24,.21,3.39,.27)
+    for(const [x,z,w,d] of [[-2.72,2.5,1.86,3.4],[2.73,3.53,1.84,1.34],[2.73,1.06,1.84,.48]])
+      box(brick,x,y+11.01,z,w,10.51,d,0,masonry)
+    box(brick,0,y+17.94,0,7.3,3.59,8.4,0,masonry)
     roof(0,y+19.86,0,7.38,8.48,1.83,0x454958)
-    for(const h of [6.33,11.67,16.32,19.53])box(coping,0,y+h,0,7.72,.36,8.73)
+    for(const h of [5.95,11.26,16.32,19.53])box(coping,0,y+h,0,7.72,.36,8.73)
+    for(let j=0;j<4;j++){
+      const h=y+6.16+j*2.48,s=j%2?1:-1,v=j%2?1.8:3.17
+      for(let k=0;k<12;k++){
+        const u=s*(k-5.5)*.26
+        box(0xceb99c,u,h+.206*k,v,.28,.1,1.19)
+        if(k%3===0)post(iron,u,h+.206*k+.41,v+.51,.028,.91)
+      }
+      for(const dh of [-.19,.9])beam(iron,[-1.56*s,h+dh,v+.51],[1.56*s,h+dh+2.48,v+.51],.081)
+      box(granite,s*1.57,h+2.36,2.52,.54,.16,2.76)
+    }
+    for(const a of [0,PI/2])frame(a?3.66:0,a?2.08:4.21,a,()=>{
+      const w=a?1.56:3.64
+      part('plane',0xb6d4dc,0,y+11.18,0,w,10,1,0,glazed)
+      for(let j=-1;j<=1;j++)box(iron,w*j/2,y+11.18,.045,.061,10.13,.085,0,casing)
+      for(let j=0;j<7;j++)box(iron,0,y+6.25+j*1.63,.045,w,.064,.08,0,casing)
+    })
     for(const a of [0,PI/2])frame(0,0,a,()=>{
       const z=a?3.7:4.26
-      for(const h of [3.39,8.97,14.04])windowPane(0,y+h,z,3.13,4.02)
-      arch(0,y+4.71,z+.21,1.55,.18,.41,plaster)
       for(let i=-1;i<=1;i++){
         box(0x5a4036,1.78*i,y+17.63,z,1.45,1.94,.16)
         arch(1.78*i,y+17.98,z+.19,.73,.18,.32)
@@ -270,38 +382,46 @@ function yuweiHall(y){
   })
   frame(11,2,.78,()=>{
     box(0xd7c5ac,0,y-.4,26,52,1.24,21,0,stoneFinish)
-    forecourt(0,y,37,55,19)
+    forecourt(0,y,37,55,19,true)
     for(const s of sides)pot(s*13,y+.24,29)
   })
   for(const x of [-28,-17,-6])lamp(x,y,37)
   for(let j=0;j<6;j++)tree(-37+6.9*j,43,7.8,'elm',y)
   for(const s of sides)for(let j=0;j<6;j++)hedge(40+s*(3+j*1.9),y,18,1.16)
 }
-function residenceWing(y,len,older=false){
+function residenceWing(y,{len,older=false,panels=false}){
   const d=older?18:19,h=20.5
   mark(0,0,len,d)
-  box(0xbe6646,0,y+h/2,0,len,h,d,0,masonry)
-  box(0xe3c6a0,0,y+1.52,0,len+.42,3.04,d+.4)
+  // On the new wings the glazing sits inside the openings. Pull the
+  // opaque core back on all four faces, including the end stair windows.
+  const inset=older?0:.58
+  box(0xbe6646,0,y+h/2,0,len-inset,h,d-inset,0,masonry)
+  if(older)box(0xe3c6a0,0,y+1.52,0,len+.42,3.04,d+.4)
   const bays=Math.floor(len/4.14),step=(len-2)/bays
   for(const s of sides){
-    frame(0,s*d/2,s===1?0:PI,()=>{
-      for(let i=0;i<bays;i++){
-        const x=(i+.5-bays/2)*step
-        const stair=i===2||i===bays-3
-        if(stair||i%3===0)box(stair?plaster:sandstone,x,y+10.45,.19,step,20,.62)
-        for(let j=0;j<6;j++){
-          const b=y+1.8+j*3.38
-          windowPane(x,b,stair||i%3===0?.56:.13,stair?1.87:2.74,stair?2.52:1.84)
-          if(!stair&&j>0)box(coping,x,b-1.13,.41,3.08,.21,1.21)
+    if(!older){
+      frame(0,s*d/2,s===1?0:PI,()=>residenceFront(y,len,bays,step))
+      frame(s*len/2,0,s*PI/2,()=>residenceEnd(y,d))
+    }else{
+      frame(0,s*d/2,s===1?0:PI,()=>{
+        for(let i=0;i<bays;i++){
+          const x=(i+.5-bays/2)*step
+          const stair=i===2||i===bays-3
+          if(stair||i%3===0)box(stair?plaster:sandstone,x,y+10.45,.19,step,20,.62)
+          for(let j=0;j<6;j++){
+            const b=y+1.8+j*3.38
+            windowPane(x,b,stair||i%3===0?.56:.13,stair?1.87:2.74,stair?2.52:1.84)
+            if(!stair&&j>0)box(coping,x,b-1.13,.41,3.08,.21,1.21)
+          }
         }
+      })
+      box(sandstone,s*(len/2-.51),y+10.24,0,1.18,20.48,d+.71)
+      for(let j=0;j<6;j++){
+        box(coping,s*(len/2+.13),y+3.2+j*3.38,0,.38,.24,d+.35)
+        box(0xb35d41,s*(len/2+.15),y+1.66+j*3.38,0,.29,2.76,d-4.48,0,masonry)
       }
-    })
-    box(sandstone,s*(len/2-.51),y+10.24,0,1.18,20.48,d+.71)
-    for(let j=0;j<6;j++){
-      box(coping,s*(len/2+.13),y+3.2+j*3.38,0,.38,.24,d+.35)
-      box(0xb35d41,s*(len/2+.15),y+1.66+j*3.38,0,.29,2.76,d-4.48,0,masonry)
+      for(const z of [-6.9,6.9])box(ivory,s*(len/2+.19),y+10.1,z,.52,20.2,.6)
     }
-    for(const z of [-6.9,6.9])box(ivory,s*(len/2+.19),y+10.1,z,.52,20.2,.6)
     box(0x9f9486,0,y+.02,s*(d/2+1.66),len+.4,.39,3.36,0,stoneFinish)
     for(let k=-2;k<=2;k++){
       const x=k*(len-6)/5
@@ -309,11 +429,9 @@ function residenceWing(y,len,older=false){
       else hedge(x,y+.14,s*(d/2+3.71),1.16)
     }
   }
-  roof(0,y+h,0,len,d,1.62,older?0x404652:0x586575)
+  roof(0,y+h,0,len,d,1.62,older?0x404652:0x586575,older?undefined:3.56)
   if(older)panelGrid(0,y+h+1.76,0,len-10,10.5)
   else{
-    box(0xd4ccb9,0,y+h+1.68,0,len-5,.31,d-6)
-    box(0xb9805a,len/2-6.8,y+h+2.17,0,6.75,1.39,8)
-    box(ivory,len/2-6.8,y+h+3,0,7,.28,8.47)
+    residenceRoof(y+h+1.62,len-6,d-6,panels)
   }
 }

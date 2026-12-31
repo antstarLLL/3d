@@ -401,7 +401,7 @@ function gazebo(x,z,r=7){
   part('spire',0xf2bb68,x,y+15.22,z,.14,.65,.14)
 }
 function zehu(){
-  basin('泽湖1',zehuTrail.upper,openWater(zehuTrail.upper))
+  basin('泽湖1',zehuTrail.upper,openWater(zehuTrail.upper,true))
   for(let i=2;i<=4;i++)basin('泽湖'+i,zehuLower,lakeMaterial)
   basin('楠湖',.18,eastWaterMaterial())
   gazebo(403,404);gazebo(449,347,5.6)
@@ -425,21 +425,11 @@ function zehu(){
       box(coping,x,y+1.22,bridgeZ+s*2.47,2.1,.18,.24)
     }
   }
-  for(let j=0;j<8;j++){
-    const x=range(351,389),z=range(338,371),h=zehuTrail.upper
-    part('crown',ivory,x,h+.41,z,1,.58,.68)
-    post(ivory,x+.69,h+1.06,z,.17,1.41)
-    part('ball',ivory,x+.89,h+1.72,z,.39,.29,.26)
-    box(0xd57e28,x+1.24,h+1.7,z,.36,.14,.19)
-  }
+  // Preserve the landscaping seed after moving the eight static birds
+  // (two random coordinates each) into the animated lake scene.
+  for(let j=0;j<16;j++)rand()
 }
 function nearWater(x,z){return lakeOutlines.some(b=>inOutline(x,z,b))}
-function gymApproach(x,z){
-  if(x> -975||x< -1060||z> -290||z< -420)return false
-  const u=(x+973)*cos(eastAngle)-(z+357)*sin(eastAngle)
-  const v=(x+973)*sin(eastAngle)+(z+357)*cos(eastAngle)
-  return u< -36&&u> -73&&abs(v)<16.7
-}
 function onWestCourts(x,z){
   if(x<343||x>635||z> -734||z< -1049)return false
   const u=(x-tracks[1][0])*cos(trackAngle)-(z-tracks[1][1])*sin(trackAngle)
@@ -454,7 +444,7 @@ function insideSports(x,z){
     (u> -953&&u< -881&&v> -602&&v< -486)||(u> -780&&u< -680&&v> -789&&v< -679)
 }
 function inBlock(x,z,r=1){
-  if(r>1&&(onWestCourts(x,z)||studentParcels.some(b=>inOutline(x,z,b,r))))return true
+  if(r>1&&(onWestCourts(x,z)||collegeExteriors.reserved(x,z,r)||studentParcels.some(b=>inOutline(x,z,b,r))))return true
   return mapSolids.some(b=>inOutline(x,z,b,r>1?r:0))||footprints.some(b=>{
     const a=x-b.x,v=z-b.z
     if(abs(a)>b.w+b.d+r||abs(v)>b.w+b.d+r)return false
@@ -462,7 +452,12 @@ function inBlock(x,z,r=1){
     const u=a*cos(b.a)-v*sin(b.a),d=abs(v*cos(b.a)+a*sin(b.a))
     // The street beside the curved track is outside its rectangular bounds.
     if(b.track&&r<=1){
-      if(b.x<0)return u>0&&hypot(u,max(0,d-42.2)/.833)<74+r
+      if(b.x<0){
+        if(d<4.33&&u<66)return false
+        const along=(v*cos(b.a)+a*sin(b.a)-42.2)/.833
+        if(along>u*Math.tan(10*PI/28)+r)return false
+        return u>0&&hypot(u,max(0,d-42.2)/.833)<74+r
+      }
       return u>53-r&&u<63+r&&d<55+r
     }
     return abs(u)<b.w/2+r&&d<b.d/2+r
@@ -599,7 +594,7 @@ function planting(){
       const x=u+sin(a)*6,z=v+cos(a)*6
       if(nearWater(x,z)||abs(z-454)<5||x< -990&&z> -158||inBlock(x,z,2)||insideSports(x,z))continue
       if(j%4===0)tree(x,z,range(6,11),pick(['willow','elm','pine']))
-      if(!zehuTrail.reserved(x,z))hedge(x,ground(x,z),z,1.24)
+      if(!zehuTrail.reserved(x,z)&&roadFloor(x,z)===-Infinity)hedge(x,ground(x,z),z,1.24)
       // Preserve the planting sequence after replacing the seven reed posts.
       for(let k=0;k<21;k++)rand()
     }
@@ -609,6 +604,8 @@ function planting(){
   softwareSchool.build();qiuWalk.build()
   wancui.build();zehuTrail.build()
   museum.build();weatherStation.build();qinghe.build()
+  classStreets.plant()
+  collegeExteriors.plant()
   bakeLamps()
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(bulbs,3))
@@ -617,11 +614,11 @@ function planting(){
 const halos=new T.PointsMaterial({map:glow,size:3.9,depthWrite:false,transparent:true,blending:T.AdditiveBlending,opacity:0})
 function build(){
   zehuTrail.grade();museum.grade();qinghe.grade()
-  routes();finishJunctions();land();districts();zehu();eastDistrict()
+  junctions.build();land();districts();zehu();eastDistrict()
   northEntrance();eastGate();sideGates()
   qiuWalk.index();vergeGrass.indexPaths();roseGarden.build();yunshan.build()
   planting();siteDetails();lakesideWillow();peachWalk.build();finishPlanting();settleGround()
-  northShuttle.build();softwareSchool.students();campusLife.build();finishPedestrians();finish()
+  northShuttle.build();softwareSchool.students();campusLife.build();eastVisitors();finishPedestrians();finish()
 }
 
 // A single tapered, wind-shaped willow silhouettes against the low western sky.

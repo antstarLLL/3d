@@ -152,6 +152,7 @@ function siteDetails(){
     })
   }
   campusCourts.landscape(bench)
+  collegeExteriors.furniture(bench)
   frame(softwareSchool.x,softwareSchool.z,softwareSchool.a,()=>softwareSchool.yard.furniture(bench))
   frame(-973,-357,eastAngle,()=>{
     for(const s of sides){
@@ -242,6 +243,7 @@ function siteDetails(){
 const nearBeds=[]
 function showBeds(eye,moving){
   roadLeaves.update(eye)
+  groundCover.update(eye,moving)
   for(const m of nearBeds){
     const sphere=m.geometry.boundingSphere
     m.visible=eye.distanceTo(sphere.center)<sphere.radius+(moving?82:169)
@@ -310,11 +312,12 @@ const roadLeaves=(()=>{
 function shorePlants(){
   const leaves=landscapeLighting(new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),'leaf')
   for(const [index,b] of lakeOutlines.entries()){
-    const y=waters[index][0].y,p=[],colors=[]
+    const y=waters[index][0].y,p=[],colors=[],faces=[]
     let seed=28817+index
     const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
     function point(x,h,z,c,f){
       p.push(x,y+h,z);colors.push(c.r*f,c.g*f,c.b*f)
+      return p.length/3-1
     }
     for(let i=0;i<b.ring.length;i++){
       const [x,z]=b.ring[i],[u,v]=b.ring[(i+1)%b.ring.length],length=hypot(u-x,v-z)
@@ -327,18 +330,33 @@ function shorePlants(){
         const along=center+(rnd()-.5)*min(5.8,length*.46),depth=inward*(.42+1.36*rnd())
         const a=x+dx*along-dz*depth,c=z+dz*along+dx*depth
         if(!containsPoint(a,c,b.ring)||onBridge(a,c)||zehuTrail.blocked(a,c))continue
-        const tint=rgb(rnd()>.23?0x798542:0xa09256)
+        const tint=rgb(rnd()>.23?0x758342:0xa09256)
         for(let k=0;k<6;k++){
-          const angle=k*2.399+j,r=.07+rnd()*.38,h=size*(.4+.58*rnd())
-          const w=.022+.029*rnd(),nx=sin(angle),nz=cos(angle)
-          point(a+nx*w,-.09,c+nz*w,tint,.51)
-          point(a-nx*w,-.09,c-nz*w,tint,.6)
-          point(a+nz*r,h,c-nx*r,tint,1.6)
+          const angle=k*2.399+j,r=.08+rnd()*.46,h=size*(.4+.58*rnd())
+          const w=.012+.018*rnd(),nx=sin(angle),nz=cos(angle)
+          // A blade opens out from the sheath, then bends under its own weight.
+          const blade=(d,t,u,f)=>point(a+nz*d*r+nx*w*u,t,c-nx*d*r+nz*w*u,tint,f)
+          const l=blade(0,-.09,-1,.46),m=blade(0,-.09,1,.52)
+          const s=blade(.19,h*.62,-.91,.94),t=blade(.19,h*.61,.91,1.14)
+          const e=blade(.59,h*.91,-.54,1.28),f=blade(.59,h*.9,.54,1.37)
+          const tip=blade(1,h*(1.19-.84*r),0,1.56)
+          faces.push(l,m,s,s,m,t,s,t,e,e,t,f,e,f,tip)
+        }
+        if((j+i)%5===0){
+          const head=rgb(0xb68b50),h=size*(1.03+.14*sin(i+j*1.9))
+          for(const angle of [j,j+PI*.5]){
+            const stalk=(v,u,tint,f)=>point(a+.14*v+cos(angle)*u,h*v,c+sin(angle)*u,tint,f)
+            const l=stalk(-.1,-.008,tint,.58),m=stalk(-.1,.008,tint,.62)
+            const s=stalk(.88,-.007,tint,1),t=stalk(.88,.007,tint,1.26)
+            const e=stalk(.97,-.023,head,.79),f=stalk(.97,.023,head,1.14)
+            faces.push(l,m,s,s,m,t,s,t,e,e,t,f,e,f,stalk(1.14,0,head,1.73))
+          }
         }
       }
     }
     if(!p.length)continue
     const g=new T.BufferGeometry()
+    g.setIndex(faces)
     g.setAttribute('position',new T.Float32BufferAttribute(p,3))
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     g.computeVertexNormals();g.computeBoundingSphere()
@@ -426,6 +444,10 @@ const vergeGrass=(()=>{
     if(x>168&&x<188&&z> -106&&z< -31)return abs(x-yunshan.spur(z))
     return Infinity
   }
+  // Short, sparse turf under the sweetgums extends past the roadside verge.
+  function inGrove(x,z,pad=0){
+    return abs(x-499)<16+pad&&abs(z-367)<16+pad
+  }
   function tile(i,j){
     const id=key(i,j)
     let seed=(Math.imul(i,73856093)^Math.imul(j,19349663))>>>0
@@ -434,15 +456,17 @@ const vergeGrass=(()=>{
     for(let v=0;v<size;v+=2)for(let u=0;u<size;u+=2){
       const x=i*size+u,z=j*size+v,cx=x+1,cz=z+1
       const trail=trailEdge(cx,cz)<3&&yunshan.open(cx,cz)
-      if((!trail&&distance(cx,cz)>10)||zehuTrail.reserved(cx,cz)||museum.reserved(cx,cz)||weatherStation.reserved(cx,cz)||qinghe.reserved(cx,cz)||
+      const grove=inGrove(cx,cz)
+      if((!trail&&!grove&&distance(cx,cz)>10)||(zehuTrail.reserved(cx,cz)&&!(grove&&cz>357))||
+        museum.reserved(cx,cz)||weatherStation.reserved(cx,cz)||qinghe.reserved(cx,cz)||
         inBlock(cx,cz,1.5)||nearWater(cx,cz)||onLibrarySquare(cx,cz)||gateApron(cx,cz)||
         inTrack(cx,cz)||onWestCourts(cx,cz)||insideSports(cx,cz)||gymApproach(cx,cz)||
         abs(cx)<90&&cz>0&&cz<224)continue
       const inGarden=roseGarden.contains(cx,cz)
       const patch=.5+.25*sin(cx*.62+cz*.2)+.25*sin(cz*.81-cx*.11)
       for(let n=0;n<76;n++){
-        const px=x+2*rand(),pz=z+2*rand(),d=distance(px,pz)
-        let fade=1
+        const px=x+2*rand(),pz=z+2*rand(),d=min(grove?5.2:Infinity,distance(px,pz))
+        let fade=grove?.32+.23*patch:1
         if(trail){
           const r=trailEdge(px,pz)
           if(d<.2||r<.36+.23*patch||r>1.45||rand()<smooth(1.,1.45,r))continue
@@ -452,9 +476,11 @@ const vergeGrass=(()=>{
         const y=soilHeight(px,pz)
         const scale=(.65+.82*rand())*(.62+.58*patch+.53*exp(-d*1.9))
         plant.position.set(px,y-.008,pz)
-        plant.rotation.y=rand()*TAU;plant.scale.set(1,scale*fade,1);plant.updateMatrix()
+        const spread=grove?.58+.19*patch:1
+        plant.rotation.y=rand()*TAU;plant.scale.set(spread,scale*fade,spread);plant.updateMatrix()
         data.push(...plant.matrix.elements)
         const tone=green.clone().lerp(straw,.14+.33*rand()+.29*patch)
+        if(grove)tone.multiplyScalar(.56+.24*patch)
         tints.push(tone.r,tone.g,tone.b)
       }
     }
@@ -473,7 +499,8 @@ const vergeGrass=(()=>{
     const next=new Set()
     if(radius)for(let i=x-radius;i<=x+radius;i++)for(let j=z-radius;j<=z+radius;j++){
       const id=key(i,j)
-      if(!segments.has(id)&&trailEdge(i*size+size/2,j*size+size/2)>12)continue
+      const cx=i*size+size/2,cz=j*size+size/2
+      if(!segments.has(id)&&!inGrove(cx,cz,size/2)&&trailEdge(cx,cz)>12)continue
       next.add(id)
       if(!visible.has(id))tile(i,j)
     }
@@ -483,4 +510,223 @@ const vergeGrass=(()=>{
     }
   }
   return {indexPaths,distance,update}
+})()
+
+// Small ground plants share their meshes across nearby tiles. The seed and
+// canopy footprint determine placement, independent of the order of visits.
+const groundCover=(()=>{
+  const size=24,tiles=new Map(),canopies=new Map(),plant=new T.Object3D(),up=V(0,1,0),normal=V()
+  const key=(i,j)=>i*1024+j
+  const randomFor=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const seedAt=(x,z)=>Math.imul(x,73856093)^Math.imul(z,19349663)
+  const flowerTints=[0xfff9ee,0xf9d25e,0xbd9de0,0xfff2dc].map(rgb)
+  const leafTints=[0x8a4c28,0xc7732b,0xd49a3f,0xe6b565,0x995735,0xae6940].map(rgb)
+  const bloomZones=[[29,296],[-28,311],[326,433],[500,365],[-1096,-409]]
+  let indexed=false,previous='',flowerShape,litterShape,sweetgumShape
+
+  const flowers=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  flowers.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{breezeTime,campusSeason})
+    shader.vertexShader=campusWind+'uniform float campusSeason; varying vec3 flowerRoot;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        flowerRoot=instanceMatrix[3].xyz;
+        // Instance tint belongs to the petals alone. Keep stems and pollen.
+        if(color.r!=color.g)vColor.rgb=color;
+        transformed+=windLocal(windAt(flowerRoot.xz)*position.y*position.y*.42);
+        if(campusSeason<.5)transformed.y*=.88;
+      `)
+    shader.fragmentShader='varying vec3 flowerRoot;\n'+shader.fragmentShader
+    pathLighting(shader,'flowerRoot')
+  }
+  const litter=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  litter.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{campusSeason,retainedWater:surfaceWater})
+    shader.vertexShader='varying vec2 leafUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      leafUV=position.xz;
+    `)
+    shader.fragmentShader='varying vec2 leafUV; uniform float campusSeason,retainedWater;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float w=max(.007,fwidth(leafUV.y));
+      float vein=min(abs(leafUV.y),abs(fract(leafUV.x*4.-abs(leafUV.y)*2.8+.5)-.5)*.33+.006);
+      diffuseColor.rgb*=1.-.28*retainedWater+.28*(1.-smoothstep(.003,.011+w,vein))*(1.-smoothstep(.022,.11,w));
+      if(campusSeason<1.5)diffuseColor.rgb*=vec3(.48,.60,.67);
+      if(campusSeason>2.5)diffuseColor.rgb*=vec3(.69,.73,.77);
+    `)
+  }
+  function shape(draw){
+    const p=[],c=[],triangles=[]
+    function point(x,y,z,tint,shade){
+      p.push(x,y,z);c.push(tint.r*shade,tint.g*shade,tint.b*shade)
+      return p.length/3-1
+    }
+    draw(point,triangles)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(c,3))
+    g.setIndex(triangles);g.computeVertexNormals();g.computeBoundingSphere()
+    return g
+  }
+  function blossoms(){
+    return shape((point,faces)=>{
+      const green=rgb(0x678343),warm=rgb(0xe5a329),white=rgb(0xffffff)
+      for(let k=0;k<3;k++){
+        const a=k*TAU/3,dx=cos(a),dz=sin(a),x=.107*dx,z=.107*dz,h=[.42,.57,.32][k]
+        const root=(u,y,v,light)=>point(x*u+dz*v,y,z*u-dx*v,green,light)
+        const tip=root(1,h,0,1.12),mid=root(.43,h*.57,0,.8),base=root(.04,0,0,.52)
+        const foot=root(.04,.01,.007,.61),joint=root(.43,h*.57,.006,.96)
+        faces.push(base,foot,mid,foot,joint,mid,mid,joint,tip,
+          base,root(.15,0,-.002,.52),mid,mid,root(.54,h*.57,-.002,.93),tip)
+        for(const d of sides){
+          const y=h*(d<0?.26:.43),u=.04+.39*y/(h*.57)
+          const start=root(u,y,0,.59),ridge=root(u+.21,y+.077,d*.054,.97)
+          const l=root(u+.04,y+.051,d*.053,.79),m=root(u+.4,y+.067,d*.046,.88)
+          const end=root(u+.59,y+.082,d*.121,1.31)
+          faces.push(start,l,ridge,start,ridge,m,ridge,l,end,ridge,end,m)
+        }
+        const r=[.068,.056,.061][k],head=point(x,h+.012,z,warm,1.25),n=k===1?6:8
+        const petal=(ang,t,dy,light,tint=white)=>point(x+r*t*cos(ang),h+r*(dy+.42*t*cos(ang-a)),z+r*t*sin(ang),tint,light)
+        for(let i=0;i<n;i++){
+          const b=a+i*TAU/n,w=PI/n
+          const p=petal(b-w,.21,.035,.73),q=petal(b+w,.21,.035,.72)
+          const l=petal(b-w*.88,.78,.24,.98),m=petal(b+w*.9,.78,.21,.93)
+          const tip=petal(b-w*.41,1,.36,1.17),end=petal(b+w*.4,.98,.32,1.09)
+          faces.push(p,l,q,l,m,q,l,tip,end,l,end,m,
+            head,petal(b-w,.26,.048,.92,warm),petal(b+w,.26,.048,.92,warm))
+        }
+      }
+    })
+  }
+  function fallenLeaf(sweetgum){
+    return shape((point,faces)=>{
+      const pale=rgb(0xffffff),edge=sweetgum?
+        [[-.49,0],[-.56,-.18],[-.36,-.29],[-.25,-.26],[.01,-.6],[.09,-.65],[.08,-.43],[.17,-.24],[.3,-.26],[.73,0],[.41,.16],[.31,.15],[.17,.24],[.06,.6],[-.22,.32],[-.39,.26],[-.51,.13]]:
+        [[-.64,0],[-.40,-.22],[-.14,-.31],[.19,-.26],[.63,0],[.24,.19],[-.12,.28],[-.41,.17]]
+      const rim=edge.map(([x,z],i)=>point(x,.04+.065*cos(i*2.13),z,pale,i%2?.81:.94))
+      const rib=point(.04,.109,0,pale,1.19),petiole=point(-.9,.043,.052,pale,.57)
+      for(let i=0;i<rim.length;i++)faces.push(rib,rim[(i+1)%rim.length],rim[i])
+      faces.push(point(-.44,.105,-.018,pale,.86),petiole,point(-.44,.105,.025,pale,.77))
+    })
+  }
+  function indexTree(tree){
+    const {x,z,r,y,type,species}=tree
+    if(type==='pine'||abs(y-soilHeight(x,z))>.63)return
+    const crown=clamp(r*.94,1.7,species==='sweetgum'?5.4:4.8)
+    for(let i=floor((x-crown)/size);i<=floor((x+crown)/size);i++){
+      for(let j=floor((z-crown)/size);j<=floor((z+crown)/size);j++){
+        const id=key(i,j)
+        if(!canopies.has(id))canopies.set(id,[])
+        canopies.get(id).push({x,z,crown,sweetgum:species==='sweetgum'})
+      }
+    }
+  }
+  function batch(geometry,material,items){
+    if(!items.length)return null
+    const mesh=new T.InstancedMesh(geometry,material,items.length)
+    mesh.name=material===flowers?'Wildflowers':'Fallen leaves'
+    for(const [i,{matrix,tint}] of items.entries()){
+      mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint)
+    }
+    mesh.receiveShadow=true;mesh.computeBoundingSphere();scene.add(mesh)
+    return mesh
+  }
+  function buildTile(i,j){
+    const id=key(i,j),a=i*size,b=j*size,blocked=new Map(),blooms=[],groups=[[[],[],[]],[[],[],[]]]
+    function clear(x,z){
+      const u=floor(x/2),v=floor(z/2),id=key(u,v)
+      if(!blocked.has(id)){
+        const x=u*2+1,z=v*2+1
+        blocked.set(id,inBlock(x,z,1.7)||onLibrarySquare(x,z)||gateApron(x,z)||gymApproach(x,z)||
+          insideSports(x,z)||onWestCourts(x,z)||inTrack(x,z)||museum.reserved(x,z)||weatherStation.reserved(x,z)||
+          qinghe.reserved(x,z)||observatory.reserved(x,z)||qiuWalk.reserved(x,z)||northShuttle.onPlatform(x,z)||
+          abs(x)<88&&z>0&&z<225)
+      }
+      return !blocked.get(id)&&!nearWater(x,z)&&!onBridge(x,z)&&!zehuTrail.reserved(x,z)&&
+        roadFloor(x,z)===-Infinity&&wancui.floorAt(x,z,-Infinity)===-Infinity&&wendian.floorAt(x,z,-Infinity)===-Infinity
+    }
+    const rand=randomFor(seedAt(i,j))
+    for(let u=0;u<size;u+=4)for(let v=0;v<size;v+=4){
+      const x=a+u+.72+2.56*rand(),z=b+v+.72+2.56*rand(),d=vergeGrass.distance(x,z)
+      const hotspot=bloomZones.some(([u,v])=>hypot(x-u,z-v)<13)
+      if(!hotspot&&(d>8||rand()>.31)||d<.44||roseGarden.contains(x,z)||yunshan.open(x,z)||!clear(x,z))continue
+      const tint=flowerTints[floor(rand()*flowerTints.length)],count=hotspot?8:3+floor(rand()*5)
+      for(let k=0;k<count;k++){
+        const u=x+1.44*(rand()-.5),v=z+1.44*(rand()-.5)
+        if(vergeGrass.distance(u,v)<.28||!clear(u,v))continue
+        const s=.62+.6*rand()
+        plant.position.set(u,soilHeight(u,v)-.018,v)
+        plant.rotation.set(0,rand()*TAU,0);plant.scale.set(s,s*(.84+.34*rand()),s);plant.updateMatrix()
+        blooms.push({matrix:plant.matrix.clone(),tint})
+      }
+    }
+    let leafCount=0
+    const trees=canopies.get(id)||[]
+    for(const kind of [true,false])for(const {x,z,crown,sweetgum} of trees){
+      if(kind!==sweetgum||leafCount>=620)continue
+      const random=randomFor(seedAt(floor(x*16),floor(z*16)))
+      const count=floor((sweetgum?62:20)+(sweetgum?6.8:4.5)*crown*crown)
+      for(let k=0;k<count&&leafCount<620;k++){
+        const angle=TAU*random(),r=crown*(.15+.85*random()**1.22)*(.85+.15*cos(3*angle+x))
+        const u=x+r*cos(angle),v=z+r*sin(angle),rank=random(),turn=random()*TAU,scale=.092+.126*random()
+        const tint=leafTints[floor(random()*leafTints.length)]
+        if(u<a||u>=a+size||v<b||v>=b+size||vergeGrass.distance(u,v)<.21||!clear(u,v))continue
+        const y=soilHeight(u,v)
+        normal.set(y-soilHeight(u+.18,v),.18,y-soilHeight(u,v+.18)).normalize()
+        plant.position.set(u,y+.008,v);plant.quaternion.setFromUnitVectors(up,normal)
+        plant.rotateY(turn);plant.scale.set(scale,scale,scale);plant.updateMatrix()
+        groups[sweetgum?1:0][rank<.12?0:rank<.69?1:2].push({matrix:plant.matrix.clone(),tint})
+        leafCount++
+      }
+    }
+    const bloom=blooms.length&&batch(flowerShape??=blossoms(),flowers,blooms)
+    const bed=groups.map((layers,i)=>{
+      const [sparse,fall,dense]=layers.map(items=>items.length)
+      if(!(sparse+fall+dense))return null
+      const g=i?(sweetgumShape??=fallenLeaf(true)):(litterShape??=fallenLeaf(false))
+      return {mesh:batch(g,litter,layers.flat()),counts:[sparse,Math.ceil(sparse*.64),sparse+fall+dense,sparse+fall]}
+    }).filter(Boolean)
+    return {bloom,bed}
+  }
+  function update(eye,moving){
+    const compact=resources.constrained||quality==='eco',season=campusSeason.value
+    const reach=eye.y>ground(eye.x,eye.z)+(compact?9:16)?0:compact?13:moving?23:31
+    const current=reach?`${floor(eye.x/6)},${floor(eye.z/6)},${reach},${season}`:'off'
+    if(current===previous)return
+    if(reach&&!indexed){campusPlants.forEachGroundTree(indexTree);indexed=true}
+    const nearby=[]
+    let remaining=moving?2:Infinity,pending=false
+    for(let i=floor((eye.x-reach)/size);reach&&i<=floor((eye.x+reach)/size);i++){
+      for(let j=floor((eye.z-reach)/size);j<=floor((eye.z+reach)/size);j++){
+        if(hypot(max(0,i*size-eye.x,eye.x-(i+1)*size),max(0,j*size-eye.z,eye.z-(j+1)*size))>reach)continue
+        nearby.push({i,j,d:hypot(eye.x-(i+.5)*size,eye.z-(j+.5)*size)})
+      }
+    }
+    const wanted=new Set()
+    for(const {i,j} of nearby.sort((a,b)=>a.d-b.d)){
+      const id=key(i,j)
+      let tile=tiles.get(id)
+      if(tile)tiles.delete(id)
+      else{
+        if(remaining===0){pending=true;continue}
+        remaining--;tile=buildTile(i,j)
+      }
+      wanted.add(id);tiles.set(id,tile)
+    }
+    for(const [id,{bloom,bed}] of tiles){
+      const visible=wanted.has(id)
+      if(bloom)bloom.visible=visible&&season<2
+      for(const {mesh,counts} of bed){
+        mesh.count=compact?Math.ceil(counts[season]*.6):counts[season]
+        mesh.visible=visible&&mesh.count>0
+      }
+    }
+    for(const [id,{bloom,bed}] of tiles){
+      if(tiles.size<=24||wanted.has(id))break
+      for(const mesh of [...bed.map(b=>b.mesh),bloom])if(mesh){scene.remove(mesh);mesh.dispose()}
+      tiles.delete(id)
+    }
+    previous=pending?'':current
+  }
+  return {update}
 })()

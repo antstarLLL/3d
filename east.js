@@ -1,12 +1,47 @@
 // Long axis of the pool, training hall and courts follows Xingyuan Road.
-// The pool uses the published scheme. The gym follows construction and completion photographs.
+// Pool envelope from the scheme, roof from overhead imagery and deck from
+// trial-opening photos. The gym follows construction and completion photos.
 const redClay=0xb25b39,shadowClay=0x8b4028,zinc=0x667786,steel=0x30454f
 const poolGlass=new T.MeshPhongMaterial({
   color:0x6495a5,emissive:0x182c3a,transparent:true,opacity:.41,depthWrite:false,
   side:T.DoubleSide,specular:0xb4d3ef,shininess:31
 })
-const solar=new T.MeshPhongMaterial({color:0xe0ecff,specular:0xa5afbd,shininess:16})
+const solar=new T.MeshPhongMaterial({color:0xe0ecff,specular:0x273947,shininess:34})
 function poolRoof(z){return 18.72-.00264*(z+29)**2}
+// The equipment terrace occupies the short flat end of the roof. The dark
+// collector bank and two groups of fan housings are visible from above.
+function poolTerrace(){
+  const y=17.92
+  box(0xb8b3a6,0,y-.15,-40.5,43,.3,18,0,stoneFinish)
+  box(zinc,0,y+.05,-31.62,43,.31,.46,0,casing)
+  for(const s of sides){
+    box(redClay,s*21.4,y+.31,-40.5,.38,.89,18.2,0,masonry)
+    box(0xc3bbb1,s*21.4,y+.77,-40.5,.47,.08,18.23,0,stoneFinish)
+  }
+  box(redClay,0,y+.22,-49.35,43.1,.58,.55,0,masonry)
+  box(0xd0c7b9,0,y+.55,-49.35,43.3,.11,.63,0,stoneFinish)
+  for(let row=0;row<6;row++){
+    const z=-47+row*2.55
+    box(steel,-11.2,y+.33,z,16.35,.18,1.59,0,casing)
+    for(let i=0;i<8;i++)
+      part('box',0x324255,-18.34+2.04*i,y+.77,z,1.98,.104,2.36,0,solar,.23)
+    for(const s of sides)box(zinc,-11.2,y+.69+s*.26,z-s*1.16,16.38,.083,.08,0,casing)
+  }
+  for(const x of [5.9,14.83]){
+    box(zinc,x,y+.15,-36.21,6.77,.28,5.77)
+    box(0xd5d3c7,x,y+.77,-36.21,6.47,1.08,5.56,0,casing)
+    for(let i=-1;i<=1;i++)for(const s of sides){
+      const u=x+i*2.08,v=-36.21+s*1.34
+      disc(0x444d50,u,y+1.34,v,.84,.08)
+      post(0xb3b6b4,u,y+1.42,v,.176,.13)
+      for(let j=-2;j<=2;j++)
+        box(0x9ca4a3,u+j*.265,y+1.4,v,.039,.052,1.57-abs(j)*.18)
+    }
+    for(let j=0;j<5;j++)box(0x77827f,x,y+.41+.17*j,-39.02,6.1,.063,.1)
+    box(0xaaa69d,x,y+.42,-42,1.26,.77,5.97,0,casing)
+  }
+  box(0xa4a4a1,10.34,y+.42,-45,10.15,.77,1.35,0,casing)
+}
 function aquaticCentre(){
   frame(-1058,-107,eastAngle,()=>{
     mark(0,0,43.6,98)
@@ -66,19 +101,27 @@ function aquaticCentre(){
         }
       }
     }
-    for(let j=0;j<66;j++){
+    poolTerrace()
+    for(let j=12;j<66;j++){
       const z=-49.5+j*1.5,b=z+1.5,h=poolRoof(z),k=poolRoof(b)
       const avg=(h+k)*.5,tilt=-Math.atan2(k-h,1.5)
-      part('box',j%11===0?0x42566a:0x324253,0,avg-.89,z+.75,43.26,.55,hypot(1.5,k-h)+.04,0,solar,tilt)
+      const length=hypot(1.5,k-h)
+      part('box',0x667278,0,avg-.89,z+.75,43.26,.55,length+.04,0,casing,tilt)
+      if(j>=13&&j<59){
+        for(const s of sides){
+          part('box',j<36?0x354657:0x314152,s*9.92,avg-.555,z+.75,19.74,.15,length+.01,0,solar,tilt)
+          beam(0xb6bcb7,[s*19.89,h-.46,z],[s*19.89,k-.46,b],.17,.16)
+        }
+        if(j===13||j===36)box(0xb8bcb5,0,h-.45,z,39.94,.12,.26,0,casing)
+        if(j===58)box(0xb8bcb5,0,k-.45,b,39.94,.12,.26,0,casing)
+      }
       for(const s of sides){
         beam(redClay,[s*21.68,h-1.1,z],[s*21.68,k-1.1,b],.98,2.38)
         beam(0xcc714a,[s*21.68,h+.06,z],[s*21.68,k+.06,b],1.04,.21)
         if(j%3===0)box(0x713e30,s*22.19,h-1.05,z,.04,2.24,.043)
       }
-      if(j%4===0)box(0x687683,0,h-.54,z,43,.13,.092)
-      for(let i=-5;i<=5;i++){
-        beam(j%3?0x576575:0x697989,[i*3.8,h-.57,z],[i*3.8,k-.57,b],.058,.071)
-      }
+      if(j%4===0)box(0x687683,0,h-.45,z,43,.085,.075)
+      for(let i=-5;i<=5;i++)beam(zinc,[i*3.8,h-.46,z],[i*3.8,k-.46,b],.042,.052)
     }
     for(let j=0;j<10;j++)box(shadowClay,0,1.25+j*.53,46.25-j*.74,42,.55,1.1)
     for(const z of [-24,-16,-6,7,16,21])pedestrian(24.2,.28,z,z*.26)
@@ -256,6 +299,29 @@ function gymInscription(){
   scene.add(text)
   hallModel.signs.push(text)
 }
+// Local +X leads from the entrance to the drive behind the gym.
+function gymPoint(u,v){
+  return [-973+u*cos(eastAngle)+v*sin(eastAngle),-357+v*cos(eastAngle)-u*sin(eastAngle)]
+}
+function gymLocal(x,z){
+  const dx=x+973,dz=z+357
+  return [dx*cos(eastAngle)-dz*sin(eastAngle),dx*sin(eastAngle)+dz*cos(eastAngle)]
+}
+function gymApproach(x,z){
+  if(abs(x+973)>80||abs(z+357)>65)return false
+  const [u,v]=gymLocal(x,z)
+  return u> -73&&u<51&&abs(v)<16.7
+}
+// The paving sits below the generic allowance for the surrounding courts.
+function gymPaving(x,z,base){
+  if(abs(x+973)>80||abs(z+357)>65)return null
+  const [u,v]=gymLocal(x,z)
+  if(abs(v)>=14||u< -57.75||u>51)return null
+  if(u>=-41.94&&u<38.5)return max(base,u< -36.84 ? .233 : .223)
+  if(u>=38.5&&u<48.51)return max(base,.155)
+  if(u>=-57.75&&u< -41.94&&abs(abs(v)-10.58)<2.74)return max(base,.16)
+  return base
+}
 function gymnasium(){
   const clay=0xad5e4a,trim=0x404851,buff=0xd4bb87,glassFrame=0x253641
   const box=(color,x,y,z,w,h,d,a=0,material=matte)=>{
@@ -426,7 +492,7 @@ function gymnasium(){
   hallModel.begin()
   frame(-973,-357,eastAngle,()=>{
     box(0xbcb6a7,0,.05,0,77,.31,91)
-    // The roof continues across the southwest end of the building.
+    // Each wing has its own complete inner facade beside the open galleries.
     for(const side of sides){
       const z=side*29
       mark(0,z,74,30)
@@ -434,7 +500,7 @@ function gymnasium(){
       frame(0,z+15*side,side>0?0:PI,()=>facade(74,9))
       frame(-37,z,-PI/2,()=>facade(30,2,true))
       frame(37,z,PI/2,()=>facade(30,2,true))
-      frame(-11.3,z-15*side,side>0?PI:0,()=>facade(50.5,6))
+      frame(0,z-15*side,side>0?PI:0,()=>facade(74,9))
       // Low pitched standing-seam trays drain from the ridge to folded eaves.
       box(trim,0,22.14,z,74.62,.54,30.57)
       box(0x5a6165,0,21.94,z,74.7,.09,30.63,0,gymTrim)
@@ -457,10 +523,9 @@ function gymnasium(){
       box(trim,x,4.23,-44.08,.46,1.84,.22)
       for(let j=0;j<7;j++)box(0x78888a,x,3.51+.229*j,-44.22,.44,.063,.09)
     }
-    // The connector on the rear side is full height. The inner court has
-    // galleries around an open light well, above the lower storeys.
-    mark(24.8,0,24.4,28)
-    box(clay,24.8,11.06,0,24.4,22.08,28)
+    // The photos show the roof and the high, glazed link. Leave the ground
+    // level open beneath it. Its pier spacing and clearance are estimates.
+    box(clay,24.8,17.48,0,24.4,9.24,28)
     box(trim,24.93,22.14,0,24.76,.54,28.28)
     box(0xf1f1ed,24.88,22.45,0,24.36,.15,27.91)
     for(let x=14;x<36;x+=3.5)box(0xb6bbba,x,22.529,0,.059,.064,27.81,0,gymTrim)
@@ -473,14 +538,52 @@ function gymnasium(){
       for(const x of [-11.34,11.34])box(0x813d2b,x,17.5,.34,4.85,.36,.42)
     })
     frame(37,0,PI/2,()=>{
-      for(let i=0;i<3;i++)for(let j=-4;j<=4;j++)gymPane(j*2.49,4.18+i*6.46,.06,1.58,3.45)
-      for(const h of [6.54,12.85,19.3])box(trim,0,h,.18,27.85,.27,.63)
+      for(let j=-4;j<=4;j++){
+        const x=j*2.49
+        box(trim,x,16.81,.04,1.84,3.86,.23)
+        gymPane(x,16.81,.17,1.58,3.54)
+        box(trim,x,17.68,.21,1.69,.089,.18)
+        box(0xbcb6a7,x,14.99,.22,1.97,.14,.62)
+      }
+      for(const h of [12.85,19.3])box(trim,0,h,.18,27.85,.27,.63)
     })
-    // Paved gallery, dark railings and exposed beams.
-    mark(-8.6,0,42.4,27.8)
-    box(0x665b56,-8.54,3.46,0,42.27,6.52,27.7)
+    // Open to the sky between the two cross galleries. Keep the floor at
+    // grade and register just the column bases as obstacles.
+    box(0xc7baa7,0,.207,0,74.9,.032,27.94)
+    for(const s of sides){
+      box(0x837e73,0,.222,s*9.54,74.88,.018,.32,0,stoneFinish)
+      for(let i=0;i<4;i++){
+        const x=-23.1+i*8.12
+        box(0x4a4f50,x,.226,s*9.19,8.08,.018,.18,0,gymTrim)
+        for(const d of sides)box(0x7b827e,x,.237,s*9.19+d*.08,8.08,.015,.025,0,gymTrim)
+      }
+    }
     for(let floor=0;floor<2;floor++){
       const h=6.79+floor*5.92
+      // The upper room rests on the rear gallery, not on a ground-floor wall.
+      box(0xb6b1a6,24.69,h,0,24.78,.47,27.94,0,stoneFinish)
+      box(trim,24.69,h-.31,0,24.8,.22,27.96)
+      for(let j=0;j<4;j++){
+        const x=12.1+j*8.12
+        box(trim,x,h-.54,0,.58,.67,27.96)
+        for(const s of sides){
+          const z=s*10.41
+          if(j){
+            box(trim,x,h-3.06,z,.74,5.99,.74)
+            box(0x646c6e,x,h-.82,z,.94,.21,.94,0,gymTrim)
+            if(!floor){
+              mark(x,z,.96,.96)
+              box(0x99958c,x,.51,z,.96,.59,.96,0,stoneFinish)
+            }
+          }
+          if(j<3){
+            box(trim,x+4.06,h-.52,z,8.12,.35,.51)
+            box(0x717778,x+4.06,h-.46,s*6.8,1.69,.11,.41,0,gymTrim)
+            box(ivory,x+4.06,h-.53,s*6.8,1.53,.038,.32,0,lightMat)
+          }
+        }
+      }
+      if(!floor)galleryRail(36.94,0,PI/2,h,27.78)
       for(const s of sides){
         const deckSpan=45.88,section=deckSpan/8
         box(0xa29c91,-10.64,h-.105,11.85*s,deckSpan,.25,4.3,0,stoneFinish)
@@ -497,7 +600,10 @@ function gymnasium(){
             box(trim,x,h-3.02,z,.53,5.97,.55)
             box(0x555d61,x,h-.52,z,.666,.11,.686,0,gymTrim)
             box(0x63696a,x,h-5.925,z,.685,.103,.703,0,gymTrim)
-            if(floor===0)box(0x99958c,x,.496,z,.72,.495,.73,0,stoneFinish)
+            if(!floor){
+              box(0x99958c,x,.496,z,.72,.565,.73,0,stoneFinish)
+              mark(x,z,.72,.73)
+            }
           }
           box(trim,x,h-.354,11.82*s,.36,.339,4.16)
           if(j<7){
@@ -512,6 +618,7 @@ function gymnasium(){
         // Close the transverse gallery edges around the open light well.
         const edge=x<0?x+3.88:x-3.88
         galleryRail(edge,0,PI/2,h,19.7)
+        if(x>0)box(0xb6b1a6,12,h,0,.83,.48,19.5,0,stoneFinish)
         box(0x555e65,x<0?edge+.18:edge-.18,h-.431,0,.142,.074,19.25,0,gymTrim)
         for(const z of [-6.42,0,6.42])box(trim,x,h-.49,z,7.89,.21,.36)
       }
@@ -519,7 +626,7 @@ function gymnasium(){
       for(const s of sides)galleryRail(-34.07,s*10.65,PI/2,h,6.13)
     }
     // The projecting, chamfered entrance has a continuous dark wraparound canopy.
-    mark(-34.38,0,10.6,14.4)
+    mark(-33,0,12.87,14.4)
     const outline=[[-39.6,-3.72],[-36.34,-7.39],[-30,-7.39],[-26.4,-3.72],[-26.4,3.72],[-30,7.39],[-36.34,7.39],[-39.6,3.72]]
     const lobbyCenter=-33
     function octagon(y,h,expand,c,openEntry=false){
@@ -536,6 +643,24 @@ function gymnasium(){
     octagon(5.32,7.43,1,clay)
     octagon(12.75,.36,1.024,trim)
     octagon(13.12,.08,.988,0xbab7ad)
+    // The courtyard side of the vestibule faces the open passage.
+    frame(-26.64,0,PI/2,()=>{
+      box(trim,0,1.94,.04,5.04,3.44,.16)
+      box(0x928e84,0,.255,.33,5.26,.096,.86,0,stoneFinish)
+      for(let j=-2;j<=2;j++)box(trim,j*1.22,1.93,.173,.092,3.31,.19)
+      for(let j=-2;j<2;j++){
+        const x=(j+.5)*1.22
+        gymPane(x,1.61,.145,1.14,2.51)
+        gymPane(x,3.24,.145,1.14,.56)
+      }
+      for(const s of sides){
+        box(trim,s*1.82,1.42,.18,1.23,.073,.14)
+        post(0xbca88c,s*.17,1.53,.35,.028,.91)
+        for(const y of [1.1,1.96])box(trim,s*.17,y,.27,.08,.08,.19)
+      }
+      box(trim,0,2.91,.18,4.95,.11,.2)
+      box(ivory,0,3.74,.38,3.46,.055,.21,0,lightMat)
+    })
     for(let j=0;j<outline.length;j++){
       const [x,z]=outline[j],[u,v]=outline[(j+1)%outline.length]
       const a=Math.atan2(z-v,u-x)+PI,midX=(x+u)*.5,midZ=(z+v)*.5
@@ -613,9 +738,10 @@ function gymnasium(){
       // A stone plinth follows the angled walls and stops at the door opening.
       const lowerScale=.96,lowerLength=hypot(u-x,v-z)*lowerScale
       frame(lobbyCenter+(midX-lobbyCenter)*lowerScale,midZ*lowerScale,a,()=>{
-        const margin=j===7?(lowerLength-4.48)/2:lowerLength
+        const entrance=j===7||j===3
+        const margin=entrance?(lowerLength-(j===7?4.48:5.05))/2:lowerLength
         const sections=Math.ceil(margin/1.48),section=margin/sections
-        const offsets=j===7?[-(lowerLength-margin)/2,(lowerLength-margin)/2]:[0]
+        const offsets=entrance?[-(lowerLength-margin)/2,(lowerLength-margin)/2]:[0]
         for(const offset of offsets){
           for(let k=0;k<sections;k++){
             const x=offset+(k+.5-sections/2)*section
@@ -663,6 +789,20 @@ function gymnasium(){
     // Opposite the outer courts, the name sits on the inside of the right wing.
     frame(-37.12,18.12,-PI/2,()=>hallModel.signs.push(sign('综合训练馆',0,16.11,0,6.2,1.29,'#fff4d9')))
     hallModel.end()
+    // The rear apron meets the tree-lined drive before the hospital grounds.
+    box(0xbcb6a7,43.46,.035,0,10.1,.24,27.94)
+    for(const s of sides){
+      box(0x8c8b81,43.46,.158,s*10.4,10.1,.018,.35,0,stoneFinish)
+      for(let j=0;j<5;j++){
+        const x=65+j%2*3,z=s*(5.8+j*7.7)
+        tree(x,z,8.45+1.48*cos(j),'elm',ground(...world(x,z)))
+      }
+      for(const x of [16.16,24.28,32.4]){
+        const [u,v]=world(x,6.8*s)
+        bulbs.push(u,6.21,v)
+        warmPool(x,.245,6.8*s,6.9,4.8)
+      }
+    }
     // Footpaths, lawn, small trees with wooden supports and two rows of shrubbery.
     box(0xb9b3a3,-39.39,.108,0,5.1,.25,28.04)
     for(const s of sides){
@@ -808,6 +948,87 @@ function toPool(x,z){
   return [dx*cos(eastAngle)-dz*sin(eastAngle),dx*sin(eastAngle)+dz*cos(eastAngle)]
 }
 const poolLamplight=new T.MeshLambertMaterial({emissive:0xf0ede1,emissiveIntensity:.31})
+// The opening-day photo shows a high display, six groups of viewing windows
+// and a gallery on the left. The screen carries an original still graphic.
+function poolEndWall(){
+  const grey=0x939b9e,aluminium=0x596569
+  box(grey,0,8.63,-32.15,42.7,16.8,.54)
+  for(const s of sides){
+    for(const [centre,span,count] of [[2.99,5.16,3],[10.66,8.86,5],[18.01,4.46,2]]){
+      const pitch=span/count
+      box(0x28383c,s*centre,7.92,-31.83,span+.14,2.96,.2)
+      for(let j=0;j<count;j++){
+        const x=s*(centre+(j-(count-1)/2)*pitch)
+        windowPane(x,7.92,-31.84,pitch-.068,2.79)
+      }
+      box(aluminium,s*centre,6.44,-31.65,span+.12,.075,.47,0,casing)
+    }
+    for(const x of [1.16,11.65,18.4]){
+      const u=s*x
+      box(0x576364,u,2.12,-31.8,1.99,2.69,.26,0,casing)
+      box(x<2?0xb8c2bc:0x616c71,u,2.09,-31.65,1.83,2.54,.08,0,casing)
+      box(0xd9d7ce,u-s*.71,2,-31.55,.049,.43,.093,0,casing)
+      box(0x324854,u,3.93,-31.73,.66,.23,.095)
+    }
+    for(const x of [4,9,15,20]){
+      box(aluminium,s*x,5.43,-31.66,.5,.15,.53)
+      box(ivory,s*x,5.34,-31.51,.4,.056,.24,0,lightMat)
+    }
+    box(0xc1bdbc,s*7.63,2.36,-31.76,.92,1.43,.25)
+    box(0x773d34,s*7.63,2.36,-31.61,.75,1.17,.073)
+  }
+  frame(21.27,-30.14,-PI/2,()=>{
+    box(grey,0,8.62,0,3.74,16.14,.35)
+    box(aluminium,0,2.16,.21,1.49,2.69,.13,0,casing)
+    box(0xc3e3e8,0,2.16,.29,1.29,2.57,.06,0,poolLamplight)
+    for(const h of [7.92,11.58])windowPane(0,h,.17,1.13,1.68,1)
+  })
+  const display=texture(1024,320,(g,w,h)=>{
+    const bg=g.createLinearGradient(0,0,w,h)
+    bg.addColorStop(0,'#112c58');bg.addColorStop(1,'#0d7196')
+    g.fillStyle=bg;g.fillRect(0,0,w,h)
+    g.fillStyle=g.strokeStyle='#b0eeff';g.lineCap='round'
+    g.beginPath();g.arc(244,129,30,0,TAU);g.fill()
+    g.lineWidth=24
+    g.beginPath();g.moveTo(67,169);g.lineTo(184,136);g.lineTo(130,92);g.lineTo(221,51);g.stroke()
+    for(const h of [199,241]){
+      g.beginPath();g.moveTo(52,h)
+      for(let j=0;j<5;j++)g.quadraticCurveTo(79+j*54,h+(j%2?24:-24),106+j*54,h)
+      g.lineWidth=11;g.stroke()
+    }
+    g.font='bold 78px "Noto Sans CJK SC",sans-serif';g.fillStyle='#fff';g.fillText('云南大学游泳馆',382,172,585)
+    g.font='26px sans-serif';g.fillStyle='#c7f0ff';g.fillText('YUNNAN UNIVERSITY   /   SWIMMING POOL',387,232,568)
+    g.fillStyle='rgba(1,12,23,.18)'
+    for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1)
+  })
+  box(0x1d282f,0,12.16,-31.67,13.38,4.35,.41,0,casing)
+  part('plane',0xffffff,0,12.16,-31.45,13.04,4.08,1,0,new T.MeshBasicMaterial({map:display}))
+}
+function poolGallery(){
+  // Suspended walkway and services follow the glazed wall, above deck level.
+  const lightMetal=0xb4bcbf
+  box(0x8c989c,-19.13,5.94,-10.2,4.64,.49,43.24)
+  box(steel,-16.81,5.87,-10.2,.19,.53,43.3,0,casing)
+  box(lightMetal,-16.86,7.31,-10.2,.096,.095,43.27,0,casing)
+  for(let j=0;j<24;j++){
+    const z=-30.87+1.8*j
+    box(0x809095,-16.87,6.74,z-.88,.068,1.15,.068,0,casing)
+    part('plane',0xadc4c8,-16.88,6.74,z,1.76,1.06,1,PI/2,poolGlass)
+  }
+  for(let j=0;j<7;j++){
+    const z=-28.67+6*j
+    part('post',0xc1ccd1,-18.2,4.75,z,.53,5.95,.53,0,casing,PI/2)
+    part('post',0x778588,-18.2,4.75,z+2.97,.56,.11,.56,0,casing,PI/2)
+    post(0x809095,-17.54,5.14,z,.041,1.13)
+    box(0x809095,-18.16,4.18,z,1.34,.053,.074,0,casing)
+    box(0xf2edcc,-19.77,5.64,z,1.04,.075,2.18,0,lightMat)
+  }
+  for(let j=0;j<6;j++){
+    const z=-24.4+5.5*j
+    box(j%2?0x2475ab:0x1d9aaa,-19.73,1.11,z,.85,.53,4.67)
+    box(0x487b93,-20.13,1.5,z,.13,.72,4.67)
+  }
+}
 function swimmingInterior(){
   // Real mirror projection over the indoor water. Use local coordinates to
   // refract the lane lines and tile grid independently of the lake.
@@ -828,13 +1049,8 @@ function swimmingInterior(){
       box(ivory,11*s,h(a)-.44,a,.24,.12,1.44,0,lightMat)
     }
   }
-  box(0x929da4,0,8.63,-32.15,42.7,16.8,.54)
-  for(let j=-7;j<=7;j++){
-    windowPane(j*2.7,7.42,-31.84,2.54,2.61)
-    if(j%2===0)windowPane(j*2.7,2.24,-31.84,1.73,3.07)
-  }
-  box(0x1c374d,0,12.5,-31.75,17,4.73,.32)
-  sign('云南大学游泳馆',0,12.55,-31.52,14.8,2.72,'#ecf7ff')
+  poolEndWall()
+  poolGallery()
   for(const side of sides){
     box(0x407e99,14.61*side,1.18,1,.52,.74,48)
     box(0xfafaf7,14.61*side,1.62,1,.58,.145,48)
@@ -847,25 +1063,34 @@ function swimmingInterior(){
       box(0x2596ba,16.8*side,1.62,z,1.38,.11,3.98)
     }
   }
+  // Moulded discs share a grooved surface on the existing float instances.
+  const fins=texture(8,128,(g,w,h)=>{
+    g.fillStyle='#ffffff';g.fillRect(0,0,w,h)
+    for(let i=0;i<h;i+=16){
+      g.fillStyle='#9da2a6';g.fillRect(0,i,w,4)
+      g.fillStyle='#c2c8cd';g.fillRect(0,i+4,w,3)
+    }
+  })
+  const floats=new T.MeshStandardMaterial({map:fins,roughness:.33})
   for(let j=0;j<=10;j++){
     const x=-12.5+j*2.5
     for(let k=0;k<125;k++){
-      const c=[0xf1b01c,0x195998,0xc63826][floor(k/7)%3]
-      part('post',c,x,.984,-23.8+k*.4,.082,.372,.082,0,matte,PI/2)
+      const c=[0xd42b31,0xffa812,0x173d95][floor(min(k,124-k)/8)%3]
+      part('post',c,x,.973,-23.8+k*.4,.085,.394,.085,0,floats,PI/2)
     }
     if(j===10)continue
+    const map=texture(96,96,c=>{
+      c.fillStyle='#f5f7ef';c.fillRect(0,0,96,96);c.font='bold 84px sans-serif';c.textAlign='center';c.fillStyle='#243d55';c.fillText(j,48,79)
+    })
+    const number=new T.MeshBasicMaterial({map})
     for(const z of [-25.28,27.28]){
-      const u=x+1.25
+      const u=x+1.25,s=Math.sign(z)
       box(0xb8d4e2,u,1.07,z,.66,.45,.71)
       box(0xebf1ef,u,1.39,z,.73,.39,.68)
       box(0x316da5,u,1.62,z,.82,.12,.79)
-      if(z<0){
-        const map=texture(96,96,c=>{
-          c.fillStyle='#f5f7ef';c.fillRect(0,0,96,96);c.font='bold 84px sans-serif';c.textAlign='center';c.fillStyle='#243d55';c.fillText(j,48,79)
-        })
-        const label=new T.Mesh(new T.PlaneGeometry(.33,.33),new T.MeshBasicMaterial({map}))
-        const [xx,zz]=world(u,z+.349);label.position.set(xx,1.38,zz);label.rotation.y=angle;scene.add(label)
-      }
+      part('plane',0xffffff,u,1.389,z+.349,.33,.33,1,0,number)
+      for(const d of sides)box(steel,u+d*.292,1.28,z-s*.432,.041,.63,.045,0,casing)
+      box(0x849399,u,1.005,z-s*.432,.62,.052,.05,0,casing)
     }
   }
 }

@@ -221,24 +221,26 @@ body.walking #info,body.walking #mini,body.walking #tools{display:none}
   #info:has(:is(#skySpot,#toGarden,#greenSpot):not([hidden])) ~ #mini{bottom:calc(208px + env(safe-area-inset-bottom))}
 }
 
-:is(#gymEnter,#schoolEnter,#libraryEnter),#indoor{background:#106a64;border-color:#ade7da;color:white}
-:is(#courts,#rooms,#reading,#lakeStops){position:fixed;right:var(--edge);bottom:calc(5vh + 59px);background:var(--paper);color:var(--ink);border-radius:25px;padding:4px;display:flex;box-shadow:0 3px 16px #11232242}
-:is(#courts,#rooms,#reading,#lakeStops) button{border-radius:22px;padding:9px 15px;font-size:14px}
-:is(#courts,#rooms,#reading,#lakeStops) button[aria-pressed=true]{background:var(--pine);color:white}
-@media(max-width:1050px){:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])~#tour{display:none}}
+:is(#gymEnter,#schoolEnter,#libraryEnter,#diningEnter),#indoor{background:#106a64;border-color:#ade7da;color:white}
+:is(#courts,#rooms,#reading,#mealStops,#lakeStops){position:fixed;right:var(--edge);bottom:calc(5vh + 59px);background:var(--paper);color:var(--ink);border-radius:25px;padding:4px;display:flex;box-shadow:0 3px 16px #11232242}
+:is(#courts,#rooms,#reading,#mealStops,#lakeStops) button{border-radius:22px;padding:9px 15px;font-size:14px}
+:is(#courts,#rooms,#reading,#mealStops,#lakeStops) button[aria-pressed=true]{background:var(--pine);color:white}
+@media(max-width:1050px){:is(#gymEnter,#schoolEnter,#libraryEnter,#diningEnter):not([hidden])~#tour{display:none}}
 @media(max-width:540px){
-  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands button{padding:0 8px}
-  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter):not([hidden])) .commands svg{display:none}
-  :is(#courts,#rooms,#reading,#lakeStops) button{padding:9px 11px}
+  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter,#diningEnter):not([hidden])) .commands button{padding:0 8px}
+  #info:has(:is(#gymEnter,#schoolEnter,#libraryEnter,#diningEnter):not([hidden])) .commands svg{display:none}
+  :is(#courts,#rooms,#reading,#mealStops,#lakeStops) button{padding:9px 11px}
 }
 @media(max-width:850px){#gymView:not([hidden])~#tour,#indoor:not([hidden])~#tour{display:none}}
 @media(max-width:520px){#info:has(#indoor:not([hidden])) #story{max-width:calc(100vw - 36px)}}
 @media(max-width:850px){
-  #lakeStops{bottom:calc(6vh + 136px);max-width:calc(100vw - 32px)}
-  #lakeStops button{font-size:13px;padding:9px 10px}
+  :is(#mealStops,#lakeStops){bottom:calc(6vh + 136px);max-width:calc(100vw - 32px)}
+  :is(#mealStops,#lakeStops) button{font-size:13px;padding:9px 10px}
 }
-@media(max-height:540px) and (min-width:520px){#lakeStops{bottom:calc(5vh + 59px)}}
-@media(max-width:350px){#reading button{padding:9px 7px}}
+@media(max-height:540px) and (min-width:520px){:is(#mealStops,#lakeStops){bottom:calc(5vh + 59px)}}
+#mealStops [data-minute]:not([aria-pressed=true]){color:var(--pine)}
+#mealStops [data-minute="730"]{margin-left:5px}
+@media(max-width:350px){:is(#mealStops,#reading) button{padding:9px 7px}}
 @media(max-width:380px){.mapspot{width:18px;height:18px;font-size:10px}}
 .mapspot > *{pointer-events:none}
 #quality{height:46px;border-radius:26px;padding:0 17px;font-size:14px;font-weight:500}
@@ -315,7 +317,7 @@ body.scenery :is(header,#tools,#pins,#mini,#info,#walkUI,#vignette){display:none
 body.photographing{background:#0d191a;color:#f8f6eb}
 body.photographing :is(header,#tools,#pins,#mini,#info,#walkUI,#vignette){display:none}
 body.photographing #world,#finder{position:fixed;inset:auto;top:var(--photo-top);left:var(--photo-left);width:var(--photo-width);height:var(--photo-height)}
-#photoUI{position:fixed;inset:0;display:grid;grid-template-rows:calc(68px + env(safe-area-inset-top)) minmax(0,1fr) calc(126px + env(safe-area-inset-bottom));pointer-events:none}
+#photoUI{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:calc(68px + env(safe-area-inset-top)) minmax(0,1fr) calc(126px + env(safe-area-inset-bottom));pointer-events:none}
 #photoUI button,#photoUI label{pointer-events:auto}
 .photoTop,.photoTools,.photoTime,#lenses,#seasons,#prints,.locationPick,#proof .proofActions{display:flex;align-items:center}
 .photoTop{padding:env(safe-area-inset-top) var(--edge) 0;gap:24px}
@@ -338,6 +340,15 @@ body.photographing #world,#finder{position:fixed;inset:auto;top:var(--photo-top)
 #lenses button[aria-pressed=true]{color:#ffe3a4;background:#ffffff26}
 #replayStop{position:absolute;right:12px;top:12px;padding:9px 14px;border-radius:24px;font-size:14px;background:#0b1a1dcc;color:#ffe3a4}
 #replayStop:hover{background:#12514e}
+#classStops{position:absolute;display:flex;top:12px;left:12px;padding:4px;gap:2px;background:#0b1a1dcc;border-radius:24px;backdrop-filter:blur(10px)}
+#classStops button{border-radius:18px;font-size:14px;padding:5px 12px;color:#fff}
+#classStops button[aria-pressed=true]{background:#fff2d0;color:#164843}
+#classStops button:hover{box-shadow:inset 0 0 0 1px #fff6}
+@media(max-width:560px),(max-height:540px){
+  #classStops{top:7px;left:7px;padding:3px;gap:0}
+  #classStops button{font-size:12px;padding:5px 7px}
+  #classStops:not([hidden])+#replayStop{right:7px;top:7px;font-size:12px;padding:8px}
+}
 .photoDock{display:grid;grid-template-columns:minmax(0,1fr) 74px minmax(0,1fr);gap:clamp(22px,5.3vw,90px);align-items:center;justify-self:center;width:min(100%,1050px);padding:0 20px env(safe-area-inset-bottom)}
 .photoLight{justify-self:end;width:min(100%,329px)}
 #seasons,#prints{gap:4px;justify-content:space-between}

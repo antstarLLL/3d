@@ -70,6 +70,7 @@ const campusLife=(()=>{
       student(plazaLoop(-1),26.3,2.02,{companion:-1,shirt:0xb54a35,pants:0x3b5164,bag:true,pack:0x303a48,ponytail:true,jacket:true}),
       student(plazaLoop(1),26.78,2.02,{companion:1,shirt:0x2f685e,pants:0x493832,bag:true,pack:0xa87c48,glasses:true,ponytail:false})
     ]
+    afterClass.build()
     seed=saved
     for(let i=0;i<2;i++){
       const bike=createCampusCyclist(i)
@@ -127,6 +128,11 @@ const campusLife=(()=>{
     scene.add(root)
     const contact=new T.InstancedMesh(forms.plane,ao,2)
     contact.boundingSphere=new T.Sphere(V(),1.15);root.add(contact)
+    if(route.commute){
+      root.name='after-class'
+      afterClass.bind({root,rig,route,contact,shade:walkingShadow()})
+      return
+    }
     root.name=route.companion?'plaza-companion':'mingyuan-walker'
     walkers.push({root,rig,route,contact,shade:walkingShadow(1.42,route.companion?null:stepsBelow(route.path))})
   }
@@ -149,15 +155,16 @@ const campusLife=(()=>{
   // opposite shoe crosses two footfalls, lifting before the next riser.
   function walk(actor,time,eye){
     const {root,route,rig,contact,shade}=actor,{width,companion}=route
-    const {a,b,c,clock,i,t,yaw}=position(route,time,root.position)
+    const {a,b,c,clock,i,t,yaw:heading}=position(route,time,root.position)
+    const yaw=route.waiting?b.yaw:heading
     const dist=root.position.distanceToSquared(eye)
     root.visible=dist<110**2
     const sun=skyUniform.sunDir.value
     if(!root.visible){shade.start(root,sun);return}
     root.rotation.y=yaw
-    shade.start(root,sun,dist<40**2&&quality!=='eco')
+    shade.start(root,sun,root.parent===scene&&dist<40**2&&quality!=='eco')
     const ca=cos(yaw),sa=sin(yaw),stance=i%2?1:-1
-    const sway=stance*.031*sin(PI*t),rise=c.y-a.y,pace=stance*cos(PI*t)
+    const sway=stance*.031*sin(PI*t),rise=c.y-a.y,pace=stance*cos(PI*t)*(route.waiting?0:1)
     const h=.845+.029*sin(PI*t)**2-.11*abs(rise)
     const lean=.052+max(0,rise)*.32,twist=-pace*.078
     rig.body.rotation.set(lean,twist,-sway*.54,'YXZ')
@@ -266,10 +273,12 @@ const campusLife=(()=>{
     state.pitch=Math.atan2(eye.y-subject.y,hypot(eye.x-subject.x,eye.z-subject.z))
   }
   function near(eye){
-    return abs(eye.x)<76&&eye.z>13&&eye.z<437&&abs(eye.y-mingyuanSteps.height(eye.z))<30
+    return abs(eye.x)<76&&eye.z>13&&eye.z<437&&abs(eye.y-mingyuanSteps.height(eye.z))<30||afterClass.near(eye)
   }
   let active=false
   function update(eye){
+    afterClass.update(eye,walk)
+    if(building)return
     const visible=abs(eye.x)<150&&eye.z> -78&&eye.z<510&&abs(eye.y)<142
     if(!visible&&!active)return
     active=visible

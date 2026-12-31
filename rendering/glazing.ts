@@ -11,9 +11,14 @@ namespace CampusRender {
   }
   const mirrorVertex=(hall:boolean)=>`
     vec4 panePosition=frame*vec4(position,1.);
+    float planeOffset=dot(mirrorPlane,panePosition);
     float matchPlane=step(.97,dot(normalize(frame[2].xyz),mirrorPlane.xyz))*
-      (1.-smoothstep(${hall?'3.2,4.4':'.025,.10'},abs(dot(mirrorPlane,panePosition))));
-    vec4 screen=mirrorProjection*panePosition;
+      (1.-smoothstep(${hall?'3.2,4.4':'.06,.34'},abs(planeOffset)));
+    // Doors and sashes can be a few centimetres apart in depth. Shift
+    // the ray by twice that offset to reuse the same virtual camera.
+    vec4 mirrorPoint=panePosition;
+    ${hall?'':'mirrorPoint.xyz-=2.*planeOffset*mirrorPlane.xyz;'}
+    vec4 screen=mirrorProjection*mirrorPoint;
     // Keep confidence separate. Multiplying both the numerator and the
     // divisor by it would make a slightly recessed window a full mirror.
     mirrorUV=vec4(screen.xy,screen.w,matchPlane);
@@ -59,11 +64,11 @@ namespace CampusRender {
     vec2 seal=clamp((min(d+halfPixel,2.68)-max(d-halfPixel,-2.68))/pixel,0.,1.);
     vec2 metal=clamp((min(d+halfPixel,1.73)-max(d-halfPixel,-1.73))/pixel,0.,1.);
     vec2 lip=clamp((min(d+halfPixel,-.94)-max(d-halfPixel,-1.66))/pixel,0.,1.);
-    vec3 light=glassRim*.33+.12*glassDisk*max(.0,dot(inverseTransformDirection(normal,viewMatrix),glassSun));
-    vec3 frame=light*vec3(.82,.88,.89)+.059*lamp;
+    vec3 light=glassRim*.21+.087*glassDisk*max(.0,dot(inverseTransformDirection(normal,viewMatrix),glassSun));
+    vec3 frame=light*vec3(.59,.66,.69)+.045*lamp;
     float coverage=1.-(1.-seal.x)*(1.-seal.y);
     outgoingLight=mix(outgoingLight,light*.081,coverage);
-    outgoingLight+=frame*(1.-(1.-metal.x)*(1.-metal.y)+.65*max(lip.x,lip.y))*border;
+    outgoingLight+=frame*(1.-(1.-metal.x)*(1.-metal.y)+1.36*max(lip.x,lip.y))*border;
   `
 
   // Rectangular and semicircular lights share a unit bounding box and UVs.
@@ -222,6 +227,48 @@ namespace CampusRender {
       return wall;
     }
   `
+  // Cloth sits behind the glass. Slide its silhouette in the same room
+  // coordinates as the blind so that it cannot swim with the reflection.
+  const residenceCurtains=`
+    if(distanceToEye<116.){
+      float weight=1.-smoothstep(65.,116.,distanceToEye);
+      vec2 cloth=st+.052*roomRay.xy/max(.08,roomRay.z);
+      vec2 openWidth=vec2(.056)+vec2(.43,.41)*pow(fract(vec2(r,room)*vec2(7.61,3.72)),vec2(2.));
+      float edgeDist=min(cloth.x-openWidth.x,1.-cloth.x-openWidth.y);
+      float wave=cloth.x*96.+sin(18.*cloth.x+room)+.55*cloth.y;
+      float ripple=cos(wave);
+      float aa=max(.003,fwidth(cloth.x));
+      float hem=cloth.y-.018-.014*(ripple+1.);
+      float fabric=(1.-smoothstep(-aa,aa,edgeDist+.009*sin(5.*cloth.y+r*6.)))*
+        smoothstep(-aa,aa,hem)*weight;
+      float fold=.71+(.28*ripple+.075*cos(2.*wave))*(1.-smoothstep(.65,3.,fwidth(wave)));
+      vec3 blue=mix(vec3(.073,.174,.29),vec3(.25,.386,.51),room);
+      interior=mix(interior,blue*fold*glassRim*.72,fabric);
+      lamp*=mix(vec3(1.),vec3(.19,.31,.47)*fold,fabric);
+    }
+  `
+  // Residual drops cling to the outside of the pane. Keep the pattern
+  // fixed in metres as the view moves and fade it before it aliases.
+  const beads=`
+    float beadLight=0.;
+    if(glassRain>.01&&distanceToEye<10.){
+      vec2 grid=glassLocal*vec2(29.,22.);
+      float pixel=max(fwidth(grid.x),fwidth(grid.y));
+      float resolved=(1.-smoothstep(.075,.235,pixel))*(1.-smoothstep(5.,10.,distanceToEye));
+      if(resolved>0.){
+        vec3 seed=fract((floor(grid).xyx+r*81.)*vec3(.1031,.103,.0973));
+        seed+=dot(seed,seed.yzx+33.33);
+        vec3 randomDrop=fract((seed.xxy+seed.yzz)*seed.zyx);
+        vec2 p=fract(grid)-.5+(randomDrop.xy-.5)*.63;
+        float radius=.044+.11*randomDrop.z*randomDrop.z;
+        float lens=glassRain*resolved*smoothstep(.42,.65,randomDrop.z)*
+          (1.-smoothstep(radius-.45*pixel,radius+.45*pixel,length(p)));
+        vec2 slope=p/radius;
+        bend+=lens*slope*.087;
+        beadLight=lens*(.13-.45*slope.y);
+      }
+    }
+  `
   const paneFragment=`
     vec3 view=normalize(vViewPosition);
     float oblique=1.-clamp(dot(view,normal),0.,1.);
@@ -241,6 +288,7 @@ namespace CampusRender {
       float runs=smoothstep(.65,.85,streaks.g)*smoothstep(.16,.44,streaks.b);
       bend+=glassRain*runs*(streaks.rg-.5)*.052*(1.-smoothstep(15.,38.,distanceToEye));
     }
+    // BEADS
     reflected.y+=bend.y+.006*(r-.5);
     vec2 skyUV=reflected.xz/(.2+max(.0,reflected.y));
     vec4 skyNoise=texture2D(glassNoise,skyUV*.047);
@@ -294,17 +342,20 @@ namespace CampusRender {
       lamp*=attenuation;
       interior*=attenuation;
     }
+    // CURTAINS
     float shine=.18+.09*r+.72*pow(oblique,2.35);
     // FACADE_REFLECTION
+    // BEAD_LIGHT
     outgoingLight=(outgoingLight-totalEmissiveRadiance)*.38+
       mix(interior+lamp,glassReturn,shine)*border;
     // CASEMENT
     #include <opaque_fragment>`
 
   export function glazing(material:THREE.MeshStandardMaterial,sky:SkyColors,noise:THREE.Texture,
-                          facade:THREE.IUniform<number>,rain:THREE.IUniform<number>,style:boolean|'entry'|'gate'|'framed'){
+                          facade:THREE.IUniform<number>,rain:THREE.IUniform<number>,style:boolean|'entry'|'gate'|'framed'|'residence'){
     const hall=style===true,entry=style==='entry',study=!style||style==='framed'
-    const varying='varying vec3 paneUV,roomRay; varying vec4 mirrorUV;\n'
+    const varying='varying vec3 paneUV,roomRay; varying vec4 mirrorUV;\n'+
+      (study?'varying vec2 glassLocal;\n':'')
     material.customProgramCacheKey=()=>hall?'hall-glass':(style||'casement')+'-glass'
     material.onBeforeCompile=shader=>{
       const u=shader.uniforms
@@ -315,7 +366,8 @@ namespace CampusRender {
       u.mirrorProjection=facadeReflection.projection
       u.mirrorPlane=facadeReflection.plane
       shader.vertexShader=varying+'uniform mat4 mirrorProjection; uniform vec4 mirrorPlane;\n'+
-        shader.vertexShader.replace('#include <project_vertex>',paneVertex+mirrorVertex(hall)+(entry?entryVertex:'')+'\n#include <project_vertex>')
+        shader.vertexShader.replace('#include <project_vertex>',paneVertex+mirrorVertex(hall)+
+          (study?'glassLocal=uv*span;':entry?entryVertex:'')+'\n#include <project_vertex>')
       const light=style==='gate'?'hallLight*vec3(.52,.34,.17)':entry?'hallLight*vec3(.55,.34,.16)':hall?'hallLight*vec3(1.22,.62,.19)':
         'totalEmissiveRadiance*(.055+.945*smoothstep(.022,.19,sampledDiffuseColor.g))'
       shader.fragmentShader=varying+`
@@ -323,6 +375,8 @@ namespace CampusRender {
         uniform float hallLight,glassRain;
         uniform sampler2D glassNoise,facadeMap;
       `+(study?studyFunctions:'')+shader.fragmentShader.replace('#include <opaque_fragment>',paneFragment.replace('ROOM_LIGHT',light)
+        .replace('// BEADS',study?beads:'')
+        .replace('// BEAD_LIGHT',study?'glassReturn+=beadLight*glassRim;':'')
         .replace('// STUDY',entry?entryLighting:!study?'':`
           if(distanceToEye<62.){
             float weight=1.-smoothstep(24.,62.,distanceToEye);
@@ -331,6 +385,7 @@ namespace CampusRender {
             interior*=1.+1.6*weight;
             lamp=mix(lamp,totalEmissiveRadiance*vec3(.84,.96,1.22),weight*.68);
           }`)
+        .replace('// CURTAINS',style==='residence'?residenceCurtains:'')
         .replace('// FACADE_REFLECTION',mirrorFragment)
         .replace('// CASEMENT',style?'':casementFragment))
     }

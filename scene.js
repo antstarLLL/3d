@@ -242,6 +242,7 @@ const lightMat=new T.MeshBasicMaterial({color:0xfffbdb})
 const ao=new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false})
 const bulbs=[]
 const forms={
+  schoolFan:new T.CircleGeometry(.5,32,0,PI),
   box:new T.BoxGeometry(),plane:new T.PlaneGeometry(),casement:CampusRender.casement(),
   disk:new T.CylinderGeometry(1,1,1,40),post:new T.CylinderGeometry(1,1,1,12),
   ball:new T.IcosahedronGeometry(1,0),crown:new T.IcosahedronGeometry(1,1),
@@ -382,7 +383,11 @@ function ground(x,z){
     const p=clamp(k,0,terrainSize)*(terrainSize+1)+i
     return gradeCurve(heights[i?p-1:p],heights[p],heights[p+1],heights[p+(i<terrainSize-1?2:1)],u-i)
   }
-  return gradeCurve(row(j-1),row(j),row(j+1),row(j+2),v-j)
+  const level=gradeCurve(row(j-1),row(j),row(j+1),row(j+2),v-j)
+  // The auditorium overlooks a lower apron beyond the flag terrace.
+  if(x>448&&x<529&&abs(z+186)<67)
+    return level-4.5*smooth(448,464,x)*(1-smooth(502,529,x))*(1-smooth(46,67,abs(z+186)))
+  return level
 }
 // Ground cover needs the visible mesh, including the cuts below road edges.
 // Use the exact diagonal of the fine terrain patches along paths.
@@ -580,17 +585,20 @@ function roadFloor(x,z,base=-Infinity,ignore=null){
   return base
 }
 function asphaltTriangle(a,b,c,route){
-  const tint=rgb(0x626668),tri=[a,b,c]
-  for(const p of tri){
+  const tint=rgb(0x626668)
+  for(const p of [a,b,c]){
     roadPos.push(...p);roadColors.push(tint.r,tint.g,tint.b)
   }
-  tri.push(route)
+  indexFloorTriangle(a,b,c,route)
+}
+function indexFloorTriangle(a,b,c,route,cells=roadCells){
+  const tri=[a,b,c,route]
   const l=floor(min(a[0],b[0],c[0])/24),r=floor(max(a[0],b[0],c[0])/24)
   const s=floor(min(a[2],b[2],c[2])/24),n=floor(max(a[2],b[2],c[2])/24)
   for(let i=l;i<=r;i++)for(let j=s;j<=n;j++){
     const key=i*1024+j
-    if(!roadCells.has(key))roadCells.set(key,[])
-    roadCells.get(key).push(tri)
+    if(!cells.has(key))cells.set(key,[])
+    cells.get(key).push(tri)
   }
 }
 function stoneBand(color,a,b,c,d,u,v,start,end){
@@ -601,7 +609,15 @@ function stoneBand(color,a,b,c,d,u,v,start,end){
   }
   pavementUV.push(u,start,u,end,v,start,v,start,u,end,v,end)
 }
-function pave(pts,w,road,surface=ground){
+function footwaySpan(a,b,w,start,end){
+  const u=[-.9,0,w,w+.9]
+  for(let j=0;j<3;j++)stoneBand(j===1?0xb2a28c:0xc8c6b6,a[j],a[j+1],b[j+1],b[j],u[j],u[j+1],start,end)
+  for(const j of [0,3]){
+    const foot=v=>[v[0],v[1]-.85,v[2]]
+    quad(0x867a65,a[j],b[j],foot(b[j]),foot(a[j]))
+  }
+}
+function pave(pts,w,road,surface=ground,followBank=false){
   paths.push({pts,w,road})
   const half=w/2
   // Keep paint, verge and kerb on one cross section. A small camber drains
@@ -613,17 +629,16 @@ function pave(pts,w,road,surface=ground){
     p.y=surface(p.x,p.z)
     const side=h=>surface(p.x+nx*h,p.z+nz*h)
     const cross=clamp((side(half)-side(-half))/w,-.032,.032)
-    const deck=(u,y=0)=>[p.x+nx*u,p.y+.12+cross*u-.009*abs(u)+y,p.z+nz*u]
+    // Each half of the divided southern street meets the sloping entrance
+    // at the edge of its own deck. A single capped crossfall left a step.
+    const deck=(u,y=0)=>[p.x+nx*u,(followBank?side(u):p.y+cross*u)+.12-.009*abs(u)+y,p.z+nz*u]
     if(!road){
       const at=(u,h)=>[p.x+nx*u,side(u)+h,p.z+nz*u]
       const row=[at(-half-.9,.03),at(-half,.12),at(half,.12),at(half+.9,.03)]
       if(prev){
-        const end=length+hypot(p.x-b.x,p.z-b.z),u=[-.9,0,w,w+.9]
-        for(let j=0;j<3;j++)stoneBand(j===1?0xb2a28c:0xc8c6b6,prev[j],prev[j+1],row[j+1],row[j],u[j],u[j+1],length,end)
-        for(const j of [0,3]){
-          const foot=v=>[v[0],v[1]-.85,v[2]]
-          quad(0x867a65,prev[j],row[j],foot(row[j]),foot(prev[j]))
-        }
+        const end=length+hypot(p.x-b.x,p.z-b.z)
+        if(w>=20)junctions.apron(prev,row,w,length,end)
+        else footwaySpan(prev,row,w,length,end)
         length=end
       }
       prev=row
@@ -651,6 +666,26 @@ function pave(pts,w,road,surface=ground){
     prev=row
   }
 }
+// The 11 cm riser and cap use the negative UV range of the stone shader.
+function kerbSpan(a,b,start,end){
+  stoneBand(0xada595,a[1],a[2],b[2],b[1],-2.11,-2,start,end)
+  stoneBand(0xcac6b9,a[2],a[3],b[3],b[2],-2,-1.1,start,end)
+  quad(0x957e67,a[3],a[4],b[4],b[3])
+}
+// Check the width of one edging stone just outside the asphalt, including
+// the same street on a tight bend. A few centimetres between merging lanes
+// should be a flush seam, not two thin vertical faces.
+function roadsideSpan(a,b,start,end){
+  const x=mix(a[2][0],a[3][0],.2),z=mix(a[2][2],a[3][2],.2)
+  const u=mix(b[2][0],b[3][0],.2),v=mix(b[2][2],b[3][2],.2)
+  const left=roadFloor(x,z),right=roadFloor(u,v),middle=roadFloor((x+u)/2,(z+v)/2)
+  if(min(left,right,middle)>-Infinity){
+    quad(0x525357,a[1],[x,left,z],[u,right,v],b[1])
+    return false
+  }
+  kerbSpan(a,b,start,end)
+  return max(left,right,middle)===-Infinity
+}
 // Wait until all branches are present before closing the sides of a road.
 function finishJunctions(){
   roadWorks=new Float32Array(roadPos.length/3*2)
@@ -661,7 +696,10 @@ function finishJunctions(){
     const phase=(pts[0].x*.39+pts[0].z*.78)%32
     const offset=profile/2
     for(let j=offset;j<offset+12;j+=2)roadWorks[j]=phase
-    if(roadFloor((a[0]+b[0])/2,(a[2]+b[2])/2,-Infinity,pts)>-Infinity)continue
+    if(classStreets.crossingKerb(left,right,pts,length,end))continue
+    // Cut the whole profile, including the two upright faces. The white
+    // edge stripe and gullies stop before a junction, even on partial spans.
+    if(!roadsideSpan(left,right,length,end))continue
     for(let i=profile+3;i<profile+24;i+=4)roadProfile[i]=1
     if(index>=3&&index<pts.length-3&&end-length>1.8){
       const positive=roadProfile[profile+4]>0
@@ -678,11 +716,6 @@ function finishJunctions(){
       }
     }
     if(!resources.constrained)roadLeaves.add(left[1],right[1],left[0])
-    // Unwrap the 11 cm riser and the top of the kerb together, outside
-    // the UV range used by pedestrian paths (which starts at -0.9).
-    stoneBand(0xada595,left[1],left[2],right[2],right[1],-2.11,-2,length,end)
-    stoneBand(0xcac6b9,left[2],left[3],right[3],right[2],-2,-1.1,length,end)
-    quad(0x957e67,left[3],left[4],right[4],right[3])
   }
   verges.length=0
 }

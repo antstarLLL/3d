@@ -1,6 +1,9 @@
 // Surface rings and falling drops share the animation clock. Positions are
 // in world metres, so dragging the camera never drags the rain with it.
 const rainfall={value:0}
+// Water held in shallow hollows is independent of the instantaneous rain
+// and of the binary wet finish used for roofs, windows and masonry.
+const surfaceWater={value:0}
 const rainRipples=`
   uniform float precipitation,rainTime;
   vec2 rainRing(vec2 pos,float scale,float time){
@@ -24,7 +27,7 @@ const rainRipples=`
   }`
 
 const campusWeather=(()=>{
-  let mode='dry',started=0,streaks,anchor,panel
+  let mode='dry',started=0,initialWater=0,streaks,anchor,panel
   const umbrellas=[],covers=[V(),V()]
   function sync(){
     const active=mode!=='dry'
@@ -74,6 +77,7 @@ const campusWeather=(()=>{
   }
   function set(next){
     close()
+    initialWater=surfaceWater.value
     mode=next;started=breezeTime.value
     rainFilm.value=Number(next!=='dry')
     step();sync();redraw()
@@ -83,6 +87,12 @@ const campusWeather=(()=>{
     if(mode==='clearing'&&t>=24){mode='wet';sync()}
     const clearing=mode==='clearing'
     rainfall.value=clearing?1-smooth(3,14,t):mode==='shower'?1:mode==='drizzle'?.42:0
+    // In the 24 s clearing sequence the rain stops before the larger
+    // puddles drain. Match the final level to the static after-rain preset.
+    if(clearing)surfaceWater.value=mix(1,.56,smooth(5,24,t))
+    else if(mode==='shower')surfaceWater.value=mix(max(.5,initialWater),1,smooth(0,9,t))
+    else if(mode==='drizzle')surfaceWater.value=mix(max(.2,initialWater),.43,smooth(0,13,t))
+    else surfaceWater.value=mode==='wet'?.56:0
     const overcast=clearing?1-smooth(6,24,t):mode==='drizzle'?.57:rainfall.value
     if(skyUniform.storm.value!==overcast){
       skyUniform.storm.value=overcast

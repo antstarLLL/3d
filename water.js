@@ -1,6 +1,8 @@
 // Planar reflections shared by all pools at each elevation. The static scene is
 // captured only when its view or lighting changes; ripples run in the main pass.
 const waterSurfaces=[]
+// Upper lake only. xy is the waterline centre, zw the forward unit vector.
+const swanWakes={value:Array.from({length:5},()=>new T.Vector4())}
 let waterMeshes
 // Each basin occupies one padded tile of a linear shoreline mask. Drawing
 // wider strokes first gives a smooth depth proxy without another scene pass.
@@ -37,6 +39,9 @@ const waterVertex=`
   }`
 const waterFragment=rainRipples+`
   uniform float t,density,reflectionReady,waterGold;
+  #ifdef SWANS
+    uniform vec4 swans[5];
+  #endif
   #ifdef FOUNTAIN
     uniform float pump,basinLights;
   #endif
@@ -85,6 +90,24 @@ const waterFragment=rainRipples+`
       float fetch=texture2D(waveNoise,p*.009+t*.0007).a;
       float chop=(.6+.87*fetch)*(1.-.61*shore);
       slope=(slope+ripple*.106+wave*.081)*chop;
+      #ifdef SWANS
+        float shadow=0.;
+        if(distance(cameraPosition,waterWorld)<62.){
+          for(int i=0;i<5;i++){
+            vec2 d=p-swans[i].xy;
+            if(dot(d,d)>20.)continue;
+            vec2 dir=swans[i].zw,side=vec2(dir.y,-dir.x);
+            float along=dot(d,dir),across=dot(d,side);
+            float r=length(vec2(along*.56,across));
+            shadow+=1.-smoothstep(.19,.51,r);
+            float crest=abs(across)+.36*along-.23;
+            float fade=smoothstep(-4.35,-.22,along)*(1.-smoothstep(.08,.54,along));
+            float line=crest+.022*wave.x;
+            slope+=(side*sign(across)+.36*dir)*(.14*fade*exp(-5.*abs(line))*sin(33.*line));
+            slope+=d*(.115*cos(26.*r-3.3*t)*exp(-3.9*max(0.,r-.23)));
+          }
+        }
+      #endif
     #endif
     #ifndef INDOOR
       slope+=raindropSlope(p)*.32;
@@ -145,6 +168,9 @@ const waterFragment=rainRipples+`
       float openSky=smoothstep(.09,.61,dot(reflected,vec3(.23,.67,.10)));
       float reflectedSun=waterGold*streak*(.085+2.47*sparkle);
       c+=waterSunColor*openSky*(glint*1.14+reflectedSun)*(1.-.76*shore);
+      #ifdef SWANS
+        c*=1.-.67*min(1.,shadow);
+      #endif
     #endif
     float f=distance(cameraPosition,waterWorld)*density;
     gl_FragColor=vec4(mix(c,fogColor,1.-exp(-f*f)),1.);
@@ -168,12 +194,91 @@ function configureWater(material,height){
 }
 configureWater(lakeMaterial,zehuLower)
 function eastWaterMaterial(){return openWater(.18)}
-function openWater(level){
+// Use the adjacent water's capture only after the reflection pass. The
+// paving adds no cameras, render targets or reflection updates of its own.
+function shoreFinish(water,height){
+  const shore=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const reflection=water.userData.bankMap??={value:null}
+  shore.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{
+      bankNoise:{value:fineNoise},bankImage:reflection,bankLevel:{value:height},
+      bankMatrix:water.uniforms.reflectionMatrix,bankReady:water.uniforms.reflectionReady,
+      retainedWater:surfaceWater,precipitation:rainfall,rainTime:breezeTime,skyColor:skyUniform.horizon
+    })
+    const fields='varying vec2 course; varying vec3 bankP;\n'
+    shader.vertexShader=fields+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      course=uv;bankP=position;
+    `)
+    shader.fragmentShader=fields+rainRipples+`
+      uniform float retainedWater,bankLevel,bankReady;
+      uniform sampler2D bankNoise,bankImage;
+      uniform mat4 bankMatrix;
+      uniform vec3 skyColor;
+    `+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float u=course.x;
+      bool cap=u<.36;
+      vec2 size=cap?vec2(.47,1.21):vec2(.53,.87);
+      vec2 grid=vec2((u-.36)/size.x,course.y/size.y);
+      vec2 px=max(fwidth(grid),vec2(.0001));
+      grid.y+=.5*mod(floor(grid.x),2.);
+      vec2 edge=abs(fract(grid)-.5);
+      vec2 d=(.5-edge)*size;
+      vec2 aa=px*size;
+      vec2 gap=1.-smoothstep(vec2(.002),.006+aa*.48,d);
+      gap*=1.-smoothstep(.06,.39,px);
+      float seam=max(gap.x,gap.y);
+      float tone=texture2D(bankNoise,(floor(grid)+.5)/512.).r;
+      vec4 grain=texture2D(bankNoise,bankP.xz*.315);
+      vec4 stain=texture2D(bankNoise,bankP.xz*.037+grain.gb*.001);
+      float bevel=(1.-smoothstep(.002,.016+aa.x,abs(min(d.x,d.y)-.012)))*(1.-seam);
+      float damp=1.-smoothstep(-.05,.54,u+.34*(stain.b-.55)+.08*(grain.g-.5));
+      float moss=damp*smoothstep(.43,.77,.56*stain.a+.31*stain.b+.13*grain.g);
+      diffuseColor.rgb*=.97+.16*(tone-.5)+.22*(grain.r-.5)+.12*(stain.b-.5)
+                       -.46*seam+.13*bevel-.34*damp;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.069,.099,.036),moss*.75);
+      float horizontal=step(.04,bankP.y-bankLevel)*step(.94,abs(inverseTransformDirection(vNormal,viewMatrix).y));
+      float basin=.43*stain.b+.37*stain.a+.15*grain.b+.05*tone;
+      float line=.78-.39*retainedWater;
+      float pool=horizontal*step(.001,retainedWater)*smoothstep(line-.066,line+.032,basin);
+      pool*=1.-seam*.39;
+      float wet=horizontal*min(1.,.12*damp+retainedWater*.38+.78*pool);
+      vec2 drops=raindropSlope(bankP.xz)*pool;
+      diffuseColor.rgb*=1.-.43*wet;
+    `).replace('#include <opaque_fragment>',`
+      if(wet>.01){
+        vec3 ray=normalize(cameraPosition-bankP);
+        float f=1.-clamp(ray.y,0.,1.);
+        vec3 reflected=skyColor*.47;
+        if(bankReady>.5&&pool>.01){
+          vec4 p=bankMatrix*vec4(bankP.x,bankLevel,bankP.z,1.);
+          vec2 st=p.xy/max(.001,p.w);
+          vec2 distortion=(grain.gb-.5)*(.026-.023*pool)+.027*drops;
+          st+=distortion*vec2(.49,1.);
+          float fade=smoothstep(.002,.046,min(min(st.x,1.-st.x),min(st.y,1.-st.y)));
+          reflected=mix(reflected,texture2D(bankImage,st).rgb,fade*pool);
+        }
+        float shine=(.078+.88*f*f)*(.42+.58*pool);
+        outgoingLight=mix(outgoingLight,reflected,shine*wet)+skyColor*length(drops)*.24;
+      }
+      #include <opaque_fragment>
+    `)
+    pathLighting(shader,'bankP')
+  }
+  return shore
+}
+function openWater(level,swimming=false){
   const existing=waterSurfaces.find(s=>s.height===level)
   if(existing)return existing.material
-  return configureWater(new T.ShaderMaterial({side:T.DoubleSide,uniforms:{
+  const m=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{
     t:waterClock,tint:waterTint,fogColor:lakeMaterial.uniforms.fogColor,density:lakeMaterial.uniforms.density
-  }}),level)
+  }})
+  if(swimming){
+    m.defines.SWANS=1
+    m.uniforms.swans=swanWakes
+  }
+  return configureWater(m,level)
 }
 const waterFrustum=new T.Frustum(),waterView=new T.Matrix4(),waterPlane=new T.Plane()
 const clipPlane=new T.Plane(),waterClip=new T.Vector4(),waterQ=new T.Vector4()
@@ -186,10 +291,15 @@ const wetDistrict=[
 function prepareWater(viewCamera,moving,quality){
   // The pavement sampler must be detached while writing its own target.
   pavingMirror.value=null;mirrorAvailable.value=0
+  for(const {material} of waterSurfaces){
+    if(material.userData.bankMap)material.userData.bankMap.value=null
+  }
   waterView.multiplyMatrices(viewCamera.projectionMatrix,viewCamera.matrixWorldInverse)
   waterFrustum.setFromProjectionMatrix(waterView)
   // Lake geometry is static and already expressed in world coordinates.
-  const meshes=waterMeshes??=scene.children.filter(o=>o.isMesh&&waterSurfaces.some(s=>s.material===o.material))
+  // The cap sits just above the water plane. Its underside would otherwise
+  // occlude the sky in every puddle sharing this lake's mirror.
+  const meshes=waterMeshes??=scene.children.filter(o=>o.isMesh&&(o.userData.bank||waterSurfaces.some(s=>s.material===o.material)))
   const now=performance.now()
   // Above the low-angle viewing band use the inexpensive rough sheen. For
   // street-only reflections there is no reason to redraw the far campus.
@@ -250,6 +360,10 @@ function prepareWater(viewCamera,moving,quality){
     waterPlane.set(V(0,1,0),-planeHeight)
     renderMirror(viewCamera,surface.camera,waterPlane,target,material.uniforms.reflectionMatrix.value,meshes,!visible)
     material.uniforms.reflectionReady.value=1;surface.last=signature;surface.time=now;surface.pump=pump
+  }
+  for(const {material} of waterSurfaces){
+    if(material.userData.bankMap&&material.uniforms.reflectionReady.value)
+      material.userData.bankMap.value=material.uniforms.reflectionMap.value
   }
   if(nearStreet){
     const shared=eastWaterMaterial().uniforms

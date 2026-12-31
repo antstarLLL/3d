@@ -10,7 +10,7 @@ const wancui=(()=>{
     at:point(0,1.9,-1),eye:point(17,24,43),pin:point(0,8,-11),
     portrait:[point(0,2,0),point(5,34,40)],foot:[...at(0,25.4),A],look:-.055}
   const red=0x66312a,wood=0x472824,gold=0xe2b46b,wall=0xefe9db,slate=0x52575b,ink=0x34393c
-  const gate=17,stage=-9
+  const gate=17,stage=-9,stageRun=2.3
   const tile=(x,y,z,w,h,d,col=wall)=>box(col,x,Y+y,z,w,h,d,0,stoneFinish)
   const bar=(x,y,z,w,h,d,col=red)=>box(col,x,Y+y,z,w,h,d)
   function floorAt(x,z,y){
@@ -18,7 +18,7 @@ const wancui=(()=>{
     const [u,v]=local(x,z),l=abs(u)
     if(l<2.65&&v>gate&&v<33)return max(y,mix(Y,Y-.08,(v-gate)/16))
     if(l>17.15||abs(v)>17.24)return y
-    if(l<5.44&&v<stage+1.8)return Y+.86*clamp((stage+1.8-v)/1.8)
+    if(l<5.44&&v<stage+stageRun)return Y+.86*clamp((stage+stageRun-v)/stageRun)
     if(l<6.12&&v<stage)return Y+.86
     if(v< -12.15||l>12.92&&v<12.95)return Y+.145
     return Y
@@ -26,9 +26,16 @@ const wancui=(()=>{
   // One indexed tile mesh for the whole garden. The eaves curl up towards
   // the corners, and each rounded tile roll follows the bend to the ridge.
   const vertices=[],colors=[],faces=[]
-  function roofRun(x,v,h,w,d,rise,lift=.17){
+  function roofRun(x,v,h,w,d,rise,lift=.17,stageRoof=false){
     const n=Math.round(w/.208),cols=n*4,rows=6
-    const edge=(t,k,side)=>[x+w*(t-.5),Y+h+rise*(1-k)**1.56+lift*k**2*pow(abs(2*t-1),4),v+side*k*d/2]
+    const centerEnd=.67,wingStart=.69
+    const edge=(t,k,side)=>{
+      const end=abs(2*t-1),corner=end**4
+      // The stage's raised central ridge blends into the same row of eave tiles.
+      const crest=stageRoof ? .66*clamp((2*wingStart-1-end)/(2*(wingStart-centerEnd))) : 0
+      const overhang=stageRoof ? .46*corner : 0
+      return [x+w*(t-.5),Y+h+(rise+crest)*(1-k)**1.56+lift*k**2*corner,v+side*k*(d/2+overhang)]
+    }
     for(const side of sides){
       const start=vertices.length/3
       for(let j=0;j<=rows;j++){
@@ -56,10 +63,19 @@ const wancui=(()=>{
         for(let i=0;i<rows;i++)beam(slate,edge(t,i/rows,side),edge(t,(i+1)/rows,side),.17,.16)
       }
     }
-    bar(x,h+rise+.082,v,w+.16,.166,.25,ink)
+    if(stageRoof){
+      const ridge=[0,1-wingStart,1-centerEnd,centerEnd,wingStart,1]
+      const crown=t=>{const [u,y,z]=edge(t,0,1);return [u,y+.08,z]}
+      for(let i=1;i<ridge.length;i++)beam(ink,crown(ridge[i-1]),crown(ridge[i]),.25,.166)
+    }else bar(x,h+rise+.082,v,w+.16,.166,.25,ink)
     for(const side of sides){
       const a=x+w*.5*side
       beam(slate,[a-side*.43,Y+h+rise+.11,v],[a+side*.16,Y+h+rise+.18+lift*.33,v],.135)
+      if(stageRoof){
+        const u=x+(centerEnd-.5)*w*side
+        for(const face of sides)beam(slate,[u,Y+h+rise+.84,v],[u,Y+h+.37,v+face*d*.445],.135,.16)
+        part('cone',slate,u,Y+h+rise+.89,v,.21,.37,.21)
+      }
     }
   }
   function finishRoof(){
@@ -78,24 +94,42 @@ const wancui=(()=>{
     outline.moveTo(-w/2,-.44);outline.lineTo(-w/2,h)
     if(moon)for(const [x,y] of [[-2,h],[-2,h+.28],[2,h+.28],[2,h]])outline.lineTo(x,y)
     outline.lineTo(w/2,h);outline.lineTo(w/2,-.44);outline.closePath()
+    // Identical sill heights keep the triangulator from making hairline
+    // faces between openings that collapse to zero area in GPU precision.
+    const a=cos(PI/8),b=sin(PI/8)
+    const roundWindow=[[a,b],[b,a],[-b,a],[-a,b],[-a,-b],[-b,-a],[b,-a],[a,-b]]
+    const clippedWindow=[[.75,1],[-.75,1],[-1,.62],[-1,-.62],[-.75,-1],[.75,-1],[1,-.62],[1,.62]]
+    const profile=moon?roundWindow:clippedWindow,halfWidth=moon?1.14:1.06,halfHeight=moon?.94:.63
     for(const x of windows){
       const hole=new T.Path(),ring=[]
-      for(let k=0;k<8;k++){
-        const a=PI/8+k*PI/4
-        const u=x+1.14*cos(a),y=1.87+.94*sin(a)
+      for(const [k,[p,q]] of profile.entries()){
+        const u=x+halfWidth*p,y=1.87+halfHeight*q
         ring.push([u,Y+y,z]);if(k)hole.lineTo(u,y);else hole.moveTo(u,y)
       }
       hole.closePath();outline.holes.push(hole)
-      for(let k=0;k<8;k++)beam(wood,ring[k],ring[(k+1)%8],.115,.41)
-      // Rhombus lattice clipped to the eight-sided inner frame.
+      const jamb=moon?wood:ink
+      for(let k=0;k<8;k++)beam(jamb,ring[k],ring[(k+1)%8],.115,.41)
+      // Clip the diagonal bars against the opening profile in normalized coordinates.
       for(const side of sides)for(let i=-3;i<=3;i++){
-        const b=i*.49,end=min(1.05,1.05+b),begin=max(-1.05,-1.05+b)
-        const a=max(begin,(b-1.48)*.5),c=min(end,(b+1.48)*.5)
-        beam(red,[x+a,Y+1.87+side*(a-b)*.823,z],[x+c,Y+1.87+side*(c-b)*.823,z],.039)
+        const offset=i*.42,ends=[]
+        for(let k=0;k<profile.length;k++){
+          const [ax,ay]=profile[k],[bx,by]=profile[(k+1)%profile.length]
+          const a=ay-side*ax-offset,b=by-side*bx-offset
+          if((a>=0)===(b>=0))continue
+          const t=a/(a-b)
+          ends.push([x+halfWidth*mix(ax,bx,t),Y+1.87+halfHeight*mix(ay,by,t),z])
+        }
+        if(ends.length===2)beam(moon?red:jamb,ends[0],ends[1],.035)
       }
     }
     if(moon){
-      const hole=new T.Path();hole.absarc(0,1.48,1.81,0,TAU,false);outline.holes.push(hole)
+      // Close at the exact first vertex. Evaluating sin(2π) again leaves
+      // coincident vertices when the finished extrusion is stored as floats.
+      const ring=Array.from({length:104},(_,i)=>{
+        const t=TAU*i/104
+        return new T.Vector2(1.81*cos(t),1.48+1.81*sin(t))
+      })
+      outline.holes.push(new T.Path(ring))
       forms.moonTrim=new T.TorusGeometry(1.89,.105,9,88)
       for(const side of sides)part('moonTrim',slate,0,Y+1.48,z+side*.187,1,1,1)
     }
@@ -119,6 +153,80 @@ const wancui=(()=>{
       bar(x+k*(w/2-.057),y,z+.07,.027,h-.096,.025,gold)
     }
     sign('  '+text+'  ',x,Y+y,z+.079,w*.85*(1+4/text.length),h*.92,'#ffda8e','serif',1024)
+  }
+  // A schematic engraving follows the photographed black stone panels of Xixiangji.
+  function screenEngraving(){
+    const size=resources.constrained?1024:2048
+    const map=texture(size,size/4,(g,w,h)=>{
+      g.scale(w/400,h/110)
+      const dark='#262829',chalk='#ded9c9'
+      g.fillStyle=dark;g.fillRect(0,0,400,110)
+      g.lineJoin=g.lineCap='round'
+      const draw=(d,width=.36,tone=chalk,fill=false)=>{
+        const path=new Path2D(d)
+        if(fill){g.fillStyle=dark;g.fill(path)}
+        g.lineWidth=width;g.strokeStyle=tone;g.stroke(path)
+      }
+      // Irregular cloud-like clusters of pine needles at the outer edges.
+      function pine(x,y,r){
+        g.save();g.translate(x,y);g.scale(r,r)
+        draw('M-10 85 Q9 61 -4 31 Q-6 20 -2 1 L2 0 Q0 21 7 41 C12 55 3 78 23 88 M-4 32 Q15 22 18 6 M4 44 Q-16 29 -15 14',.64)
+        for(let j=0;j<9;j++)draw('M'+(j-5)+' 85 q10 -24 4 -44 t-2 -39',.21)
+        for(let i=0;i<61;i++){
+          const dx=sin(i*2.41)*sqrt(i)*4.7,dy=cos(i*2.41)*sqrt(i)*2.8
+          g.save();g.translate(dx,dy)
+          for(let j=-6;j<=6;j++){
+            const a=j*.23+i*.57,l=3.1+1.6*sin(i+j*3)
+            draw('M0 0 q'+(sin(a)*l)+' '+(-cos(a)*l)+' '+(sin(a+.3)*l*1.44)+' '+(-cos(a+.3)*l*1.34),.27)
+          }
+          g.restore()
+        }
+        g.restore()
+      }
+      pine(14,17,1.07);pine(392,8,1.08);pine(324,30,.51)
+      // Robes, turned profiles and trailing ribbons at several depths.
+      function figure(x,y,scale,dir){
+        g.save();g.translate(x,y);g.scale(dir*scale,scale)
+        draw('M-3 -35 C-9 -37 -6 -44 -3 -45 Q-7 -49 -2 -50 Q2 -51 2 -47 Q6 -46 5 -42 L6 -40 L5 -40 Q5 -36 2 -36 L1 -33 Q12 -29 11 -24 Q16 -26 17 -21 Q11 -10 7 -12 L12 -3 Q15 -1 20 -2 Q16 2 5 0 C-8 3 -11 -2 -18 0 Q-13 -5 -10 -21 Q-11 -30 -3 -35Z',.55,chalk,true)
+        draw('M-3 -35 Q-1 -40 0 -43 L5 -43 M3 -41 l1 .2 M-6 -43 l9 -4 M-6 -41 l8 -4 M-5 -39 l6 -4 M-4 -35 L2 -31 L4 -32 M-7 -32 L3 -25 M-2 -34 L5 -27 M-9 -25 Q-3 -32 7 -23 L13 -25 M-8 -24 C-8 -9 9 -13 14 -22 M-8 -27 Q-3 -15 12 -21 M-10 -17 Q0 -13 6 -16 M-10 -19 Q-2 -11 7 -14 M-3 -31 Q-18 -17 -7 -6 M-3 -15 Q-4 -5 5 -1 M2 -16 Q4 -4 14 -1 M2 -14 Q8 -3 17 -1')
+        for(let k=0;k<8;k++)draw('M'+(-9+k)+' -16 q1 8 '+(k*1.4-5)+' '+(14.1+.65*sin(k)),.21)
+        g.restore()
+      }
+      // Folding screen and bamboo behind the central group.
+      for(let j=0;j<4;j++){
+        const x=119+25*j,dy=j%2?8:-8
+        g.save();g.translate(x,17-dy/2);g.transform(1,-dy/25,0,1,0,0)
+        draw('M0 0 H25 V77 H0Z M1 1 H24 V76 H1Z',.34)
+        for(let i=0;i<3;i++){
+          const u=4+i*6+j
+          draw('M'+u+' 74 q-6 -36 3 -64')
+          for(let k=0;k<15;k++){
+            const d=sin(i*7+k*4+j)*8,b=14+k*3
+            draw('M'+(u-1)+' '+b+' q'+d+' -2 '+d+' -7 q0 4 '+(-d)+' 7',.25)
+          }
+        }
+        g.restore()
+      }
+      draw('M18 73 H59 M17 75 H59 M20 77 H59 M25 78 L18 89 M33 79 L26 89 M39 79 L32 89 M45 79 L38 89 M51 79 L44 89')
+      for(const [x,y] of [[246,80],[331,63]]){
+        g.save();g.translate(x,y)
+        draw('M0 0 H51 V3 H0Z M2 4 H49 M5 4 L3 22 H6 L9 7 H42 L45 22 H47 L46 4 M2 -2 H38 Q35 -5 6 -4 Z M8 -6 H40 L44 -9 H15Z',.47)
+        for(let i=0;i<9;i++)draw('M'+(i*4+4)+' 1 h2',.69)
+        g.restore()
+      }
+      draw('M259 73 C270 68 272 76 279 72 Q285 64 290 72 Q307 83 317 76 L316 89 Q288 91 279 76 M272 71 C270 49 307 63 314 54 C282 59 287 28 265 49 C259 55 278 49 271 46',.51)
+      for(const pose of [[39,96,1.03,1],[68,104,.82,1],[90,98,.84,1],[99,83,1.04,-1],
+        [111,104,.66,-1],[140,100,1.01,1],[162,104,1.17,-1],[231,100,1.24,-1],[358,90,1.26,-1]])figure(...pose)
+      for(const x of [61,119,183,248,321]){
+        g.fillStyle='#131718';g.fillRect(x,0,1.12,110)
+        g.fillStyle='#656459';g.fillRect(x+1.12,0,.31,110)
+      }
+      draw('M376 90 H390 V104 H376Z M379 92 V99 H381 V93 H387 V96 H383 V102 H389 M386 98 V101 M378 102 H381',1.2,'#c34432')
+    })
+    const panel=new T.Mesh(new T.PlaneGeometry(4.05,1.10),new T.MeshLambertMaterial({map}))
+    const [x,z]=world(0,.284)
+    panel.position.set(x,Y+1.65,z);panel.rotation.y=angle;panel.receiveShadow=true
+    scene.add(panel)
   }
   function entrance(){
     piercedWall(gate,34,3.21,[-12.6,-7.2,-4.2,4.2,7.2,12.6],true)
@@ -145,14 +253,9 @@ const wancui=(()=>{
     for(let i=0;i<4;i++){
       sign('  '+words[i]+'  ',0,Y+2.27-i*.413,z+.233,3.76,.472,'#463b30','serif',768)
     }
-    // A framed relief of distant hills on the reverse, an interpretive detail.
     frame(0,z,PI,()=>{
-      tile(0,1.64,.24,4.05,1.959,.06,ink)
-      for(let i=0;i<3;i++)for(let j=0;j<34;j++){
-        const p=t=>[-1.91+t*3.82,Y+1.76-i*.31+.15*sin(t*12+2*i)+.22*cos(t*19+i)+.062*sin(t*64),.29]
-        beam(0xc5bbaa,p(j/34),p((j+1)/34),.019)
-      }
-      part('disk',gold,-1.12,Y+2.18,.29,.173,.038,.173,0,matte,PI/2)
+      tile(0,1.65,.24,4.16,1.21,.072,ink)
+      screenEngraving()
     })
   }
   function pillar(x,v,h,r,foot=0){
@@ -193,7 +296,7 @@ const wancui=(()=>{
   function opera(){
     tile(0,.324,-13,12.35,1.065,8,0x918575)
     cutBlock(0xe2d8c8,0,Y+.763,-13,12.43,.194,8.181)
-    for(let j=0;j<5;j++)cutBlock(0xd9cebb,0,Y+.172*j+.086,stage+(4.5-j)*.36,10.88,.172,.39)
+    for(let j=0;j<5;j++)cutBlock(0xd9cebb,0,Y+.172*j+.086,stage+(4.5-j)*stageRun/5,10.88,.172,stageRun/5+.03)
     tile(0,3.01,-16.86,12.26,4.62,.39);mark(0,-16.86,12.26,.39)
     for(const s of sides){
       tile(s*5.94,3.07,-13.77,.29,4.46,6.3)
@@ -207,7 +310,7 @@ const wancui=(()=>{
       warmPool(s*4.136,Y+.86,-10,6)
     }
     for(const z of [-9.68,-12.51,-15.1])bar(0,5.18,z,12.93,.28,.31,wood)
-    roofRun(0,-12.83,5.34,14.15,10.16,2.63,1.099)
+    roofRun(0,-12.83,5.34,14.15,10.16,2.46,1.22,true)
     bar(0,4.94,-9.644,11.43,.495,.296,wood)
     for(const h of [4.786,5.072])bar(0,h,-9.48,10.91,.039,.043,gold)
     for(let i=0;i<27;i++)bar((i-13)*.39,5.34,-8.93,.14,.131,1.991,wood)

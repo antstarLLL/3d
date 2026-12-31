@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>学院建筑对照 · 云南大学呈贡校区</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#182e30;--paper:#f5f5ef;--line:#d1d9d3;--teal:#146256;--dim:#566864}
+body{background:var(--paper);margin:0;color:var(--ink);font:15px/1.65 "PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,figure{margin:0}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:hover,a:hover{color:#087f6e}
+a{color:var(--teal);text-underline-offset:4px}
+:focus-visible{outline:3px solid #cb8133;outline-offset:2px}
+header{background:#123f39;color:white}
+.bar,.layout{max-width:1330px;margin:auto;padding:0 32px}
+.bar,.tools,.head,figcaption,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bar{min-height:72px}
+h1{font:600 22px/1.4 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.08em}
+h1 small{font:400 14px sans-serif;letter-spacing:.04em;color:#bad5ca;border-left:1px solid #86a29b;padding-left:17px;margin-left:17px}
+header a{color:#e1efe9;text-decoration:none;font-size:14px}
+header a:hover{color:#fff}
+.layout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:36px;margin-top:22px;margin-bottom:44px}
+nav{border-right:1px solid var(--line);padding:0 20px 0 0}
+nav h3{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:.15em;margin:15px 0 6px}
+nav h3:first-child{margin-top:0}
+nav button{display:flex;gap:9px;align-items:center;width:100%;font-size:14px;padding:6px 9px;text-align:left;border-radius:5px}
+nav button i{font:12px monospace;color:#72817c}
+nav button[aria-current=true]{background:#d9e8dd;color:#11463c;font-weight:600}
+nav button[aria-current=true] i{color:#136658}
+#choose{display:none}
+main{min-width:0}
+.head{margin-bottom:12px}
+h2{font:600 clamp(22px,2vw,30px)/1.45 "Songti SC","Noto Serif CJK SC",serif}
+.page{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;white-space:nowrap}
+.page button{border:1px solid var(--line);width:34px;height:34px;border-radius:50%;font-size:19px;line-height:1}
+.tools{border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}
+.views{display:flex;gap:24px}
+.views button{font-size:15px;padding:6px 1px 10px;border-bottom:3px solid transparent;color:var(--dim)}
+.views button[aria-pressed=true]{border-color:var(--teal);font-weight:600;color:var(--teal)}
+.rebuild{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:0 0 12px;font-size:13px}
+.versions{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:6px}
+.versions button{padding:4px 9px;border-radius:3px;color:var(--dim)}
+.versions button[aria-pressed=true]{background:#d9e8dd;color:#11463c;font-weight:600}
+label{font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap}
+input{accent-color:var(--teal)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+figure{min-width:0}
+figcaption{font-size:13px;color:var(--dim);margin-bottom:6px;gap:6px;flex-wrap:wrap}
+figcaption b{color:var(--ink);font-weight:600}
+.frame{width:100%;aspect-ratio:1;position:relative;border-radius:8px;background:#e8eae1;overflow:hidden}
+.frame>img,.frame>svg,.frame>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+.frame svg path{stroke:#ffec98;stroke-width:1.75;stroke-linejoin:round;fill:#ffdc6026;filter:drop-shadow(0 1px 1px #20271c)}
+#reference.sketch{background:linear-gradient(#d3ddd6 1px,transparent 1px),linear-gradient(90deg,#d3ddd6 1px,transparent 1px),#e4ede6;background-size:10% 10%}
+#reference.sketch path{stroke:#346857;fill:#87a89a;filter:none}
+#reference.sketch svg{display:block}
+.no-outline svg{display:none}
+.front .frame{aspect-ratio:1.42;background:#e3e6dc}
+.photoError{display:grid;place-items:center;height:100%;padding:24px;color:var(--dim);text-align:center}
+.note{font-size:12px;color:var(--dim);margin:7px 0 14px}
+.summary{display:grid;grid-template-columns:1.35fr 1fr;border-block:1px solid var(--line);padding:16px 0;gap:24px}
+.summary h3{font-size:17px;line-height:1.5;margin-bottom:5px}
+.summary section+section{padding-left:22px;border-left:1px solid var(--line)}
+.summary section+section h3{color:var(--teal)}
+.summary p{font-size:14px;color:#3d514e}
+.foot{flex-wrap:wrap;color:var(--dim);font-size:12px;gap:6px 20px;margin-top:12px}
+.foot a{font-size:13px}
+details{margin-top:12px;font-size:13px;color:var(--dim)}
+summary{cursor:pointer;color:var(--ink)}
+details p{margin-top:6px}
+[hidden]{display:none!important}
+@media(max-width:960px){
+ .bar,.layout{padding-inline:20px}
+ .layout{display:block;margin-top:15px}
+ nav{display:none}
+ #choose{display:block;width:100%;border:1px solid var(--line);background:white;padding:8px;border-radius:5px;margin-bottom:15px}
+}
+@media(max-width:650px){
+ .bar,.layout{padding-inline:14px}
+ .bar{min-height:66px}h1{font-size:19px}h1 small{display:block;margin:3px 0 0;border:0;padding:0;font-size:11px}
+ .head{gap:6px}h2{font-size:21px}
+ .tools{gap:6px}.views{gap:12px}.views button{font-size:14px}
+ .page{gap:6px;font-size:12px}.page button{width:30px;height:30px}
+ .pair{gap:6px}figcaption{font-size:12px}figcaption span{display:none}
+ .pair.front,.summary{grid-template-columns:1fr;gap:14px}
+ .summary section+section{border:0;padding:0}
+ .note{margin:9px 0}.summary{padding-block:12px}
+}
+</style>
+</head>
+<body>
+<header><div class="bar"><h1>学院建筑对照<small>云南大学 · 呈贡校区</small></h1><a href="index.html">进入三维校园 ↗</a></div></header>
+<div class="layout">
+<nav id="list" aria-label="按核对重点选择楼栋"></nav>
+<main>
+<select id="choose" aria-label="选择学院"></select>
+<div class="head">
+<h2 id="name"></h2>
+<div class="page"><button id="prev" aria-label="上一处">←</button><span id="count"></span><button id="next" aria-label="下一处">→</button></div>
+</div>
+<div class="tools">
+<div class="views"><button id="plan" aria-pressed="true">屋顶与院落</button><button id="front" aria-pressed="false">楼体与入口</button><button id="side" aria-pressed="false" hidden>楼体斜视</button></div>
+<label id="overlay"><input type="checkbox" id="outline" checked>叠加屋顶轮廓</label>
+</div>
+<div class="rebuild" id="rebuild" hidden>
+<div class="versions" role="group" aria-label="模型版本"><button id="before" aria-pressed="false">改造前</button><button id="after" aria-pressed="true">本轮模型</button></div>
+<a id="visit">在三维校园看外观 ↗</a>
+</div>
+<div class="pair" id="pair">
+<figure><figcaption><b id="leftLabel"></b><span id="scale"></span></figcaption><div class="frame" id="model"></div></figure>
+<figure><figcaption><b id="rightLabel"></b><span id="status" role="status"></span></figcaption><div class="frame" id="reference"></div></figure>
+</div>
+<p class="note" id="note"></p>
+<div class="summary">
+<section><h3 id="finding"></h3><p id="observation"></p></section>
+<section><h3 id="priorityLabel">建议先改</h3><p id="priority"></p></section>
+</div>
+<div class="foot">
+<a id="source" target="_blank" rel="noopener"></a>
+<a id="photo" target="_blank" rel="noopener">打开原图 ↗</a>
+<span>模型地图 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a></span>
+<span><a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer" target="_blank" rel="noopener">World Imagery</a> © Esri, Vantor, Earthstar Geographics, and the GIS User Community</span>
+</div>
+<details><summary>怎么看这组对照</summary>
+<p>按项目地图的 16 处学院地块和天文学系取景，均可对比改造前后的实机截图。一个地块可能包含多栋共用楼，院名用来定位。用键盘左右方向键切换楼栋，复制地址可分享当前视图。</p>
+<p>模型图是实机截图。已重建的学院可切换改造前后的截图，默认显示本轮模型。卫星影像按校园坐标近似配准，图面上方朝模型南侧。黄线根据影像手绘，只标出主要屋面，设备、平台和被树挡住的部分可能有遗漏。拍摄年份与透视不同，轮廓不用于测量高度或确定首层通行条件。</p>
+<p>卫星影像和学院照片从公开来源按需加载，断网时保留本地模型图、轮廓和核对记录。点击学院资料链接可查原文。立面照片与模型不一定同机位，未确认的楼牌、层数和内部结构仍待补拍。</p>
+</details>
+</main>
+</div>
+<script src="方案/学院外观.js"></script>
+<script>
+const el=id=>document.getElementById(id)
+const asset=name=>'预览/学院外观/'+name+'.webp'
+const rows=collegeViews,items=[]
+let current=0,view='',before=false,revision=0
+function goto(index,nextView=view,earlier=before){
+  const nextIndex=(index+rows.length)%rows.length,row=rows[nextIndex]
+  if(nextView==='side'&&!(row.rebuilt&&(row.detail||row.rebuilt.detail)))nextView='front'
+  location.hash=[row.key,nextView,row.rebuilt&&earlier&&nextIndex===current?'before':''].filter(Boolean).join('/')
+}
+for(const group of new Set(rows.map(row=>row.group))){
+  const heading=document.createElement('h3'),options=document.createElement('optgroup')
+  heading.textContent=options.label=group
+  el('list').append(heading)
+  el('choose').append(options)
+  rows.forEach(({name,group:g},i)=>{
+    if(g!==group)return
+    const button=document.createElement('button'),number=document.createElement('i')
+    number.textContent=String(i+1).padStart(2,'0')
+    button.append(number,name)
+    button.onclick=()=>goto(i)
+    items[i]=button
+    el('list').append(button)
+    options.append(new Option(name, String(i)))
+  })
+}
+function image(src,alt){
+  const img=new Image()
+  img.alt=alt
+  img.src=src
+  return img
+}
+function sketch(d){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg')
+  svg.setAttribute('viewBox','0 0 300 300')
+  svg.setAttribute('aria-hidden','true')
+  const path=document.createElementNS(ns,'path')
+  path.setAttribute('d',d)
+  svg.append(path)
+  return svg
+}
+function load(url){
+  return new Promise((resolve,reject)=>{
+    const img=new Image()
+    const timer=setTimeout(reject,14000)
+    img.onload=()=>{clearTimeout(timer);resolve(img)}
+    img.onerror=()=>{clearTimeout(timer);reject()}
+    img.src=url
+  })
+}
+// Invert the campus-to-Mercator transform used by tools/fit_terrain.py.
+// Only fetch the current frame. Keep the comparison local and read-only.
+async function aerial([x,z,w]){
+  const a=-.00685047630,b=-.00222588786,c=.00223799934,d=-.00688797525
+  const u=205963.410261807+a*x+b*z,v=112395.668054342+c*x+d*z
+  const r=w*Math.max(Math.abs(a)+Math.abs(b),Math.abs(c)+Math.abs(d))/2
+  const tiles=[]
+  for(let i=Math.floor(u-r);i<=Math.floor(u+r);i++)for(let j=Math.floor(v-r);j<=Math.floor(v+r);j++){
+    const url='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/'+j+'/'+i
+    tiles.push(load(url).then(img=>({img,i,j})))
+  }
+  const canvas=document.createElement('canvas'),size=736
+  canvas.width=canvas.height=size
+  canvas.setAttribute('aria-label','配准后的卫星影像')
+  const ctx=canvas.getContext('2d'),s=size/(256*w*(a*d-b*c))
+  ctx.setTransform(s*d,-s*c,-s*b,s*a,size/2,size/2)
+  for(const {img,i,j} of await Promise.all(tiles))ctx.drawImage(img,(i-u)*256,(j-v)*256,256.25,256.25)
+  return canvas
+}
+async function show(){
+  const [key,...parts]=location.hash.slice(1).split('/')
+  current=Math.max(0,rows.findIndex(row=>row.key===key))
+  const row=rows[current],version=++revision
+  const {id,name,roof,source,photo,rebuilt}=row
+  const hasSide=Boolean(rebuilt&&(row.detail||rebuilt.detail))
+  view=parts.includes('side')&&hasSide?'side':parts.includes('front')?'front':''
+  const facade=Boolean(view),referencePhoto=view==='side'?null:photo
+  before=Boolean(rebuilt&&parts.includes('before'))
+  const updated=rebuilt&&!before
+  const notes=updated?rebuilt:row
+  const detail=notes.detail||row.detail
+  const label=rebuilt?(before?'改造前':'本轮模型'):'模型'
+  const modelImage=(file,angle)=>image(asset((updated?'new-':'')+file),name+label+angle)
+  document.title=name+' · 学院建筑对照'
+  el('name').textContent=name
+  el('count').textContent=(current+1)+' / '+rows.length
+  items.forEach((item,i)=>item.setAttribute('aria-current',String(i===current)))
+  el('choose').value=String(current)
+  el('plan').setAttribute('aria-pressed',String(!facade))
+  el('front').setAttribute('aria-pressed',String(view==='front'))
+  el('front').textContent=hasSide&&detail?'立面与实拍':photo?'楼体与实拍':'楼体斜视'
+  el('side').hidden=!hasSide
+  el('side').setAttribute('aria-pressed',String(view==='side'))
+  el('rebuild').hidden=!rebuilt
+  if(rebuilt){
+    el('before').setAttribute('aria-pressed',String(before))
+    el('after').setAttribute('aria-pressed',String(!before))
+    const camera=view==='front'&&rebuilt.frontView||'college-'+row.key
+    el('visit').href='index.html#photo/'+camera
+  }
+  el('pair').classList.toggle('front',facade)
+  el('overlay').hidden=facade
+  el('source').href=source[1];el('source').textContent=source[0]+' ↗'
+  el('photo').hidden=!photo
+  if(photo)el('photo').href=photo
+  const face=facade&&view!=='side'&&notes.face
+  el('finding').textContent=face?'立面核对':notes.title
+  el('observation').textContent=face||notes.plan
+  el('priorityLabel').textContent=updated?'待现场核实':'建议先改'
+  el('priority').textContent=notes.next
+  const left=el('model'),right=el('reference')
+  right.classList.remove('sketch')
+  el('status').textContent=''
+  if(facade){
+    const frontDetail=view==='front'&&detail
+    const angle=frontDetail?'正面':'斜视'
+    el('leftLabel').textContent=label+' · '+angle
+    el('scale').textContent='实机截图'
+    left.replaceChildren(modelImage(frontDetail||'side'+id,angle))
+    if(!referencePhoto){
+      el('rightLabel').textContent=label+' · 俯视'
+      el('note').textContent=view==='side'?'斜视图和俯视图可结合查看楼翼、坡地与入院路线。':'尚缺能确认这栋楼的正面实拍。这里展示两个模型角度，供核对楼翼和屋顶。'
+      right.replaceChildren(modelImage('top'+id,'俯视'))
+      return
+    }
+    el('rightLabel').textContent=row.clue?'官网照片 · 楼栋待核':'学院官网实拍'
+    el('note').textContent='视角和拍摄距离不同，请比较门窗、柱列和材质。照片中的人和车辆不作为尺寸标尺。'
+    const message=document.createElement('div')
+    message.className='photoError'
+    message.textContent='正在读取学院官网图片…'
+    right.replaceChildren(message)
+    try{
+      const img=await load(referencePhoto)
+      if(version!==revision)return
+      img.alt=name+'官网照片'
+      right.replaceChildren(img)
+    }catch{
+      message.textContent='暂时无法读取官网图片，可从下方链接查看原图或报道。'
+    }
+    return
+  }
+  el('leftLabel').textContent=label+' · 俯视'
+  el('scale').textContent='画面宽约 '+row.frame[2]+' 米'
+  el('rightLabel').textContent='屋顶示意'
+  el('status').textContent='正在读取卫星影像…'
+  el('note').textContent='黄线为影像中主要屋面的近似轮廓。两图同向，底图年代与视角可能不同。'
+  left.replaceChildren(modelImage('top'+id,'俯视'),sketch(roof))
+  right.classList.add('sketch')
+  right.replaceChildren(sketch(roof))
+  try{
+    const map=await aerial(row.frame)
+    if(version!==revision)return
+    right.classList.remove('sketch')
+    right.prepend(map)
+    el('rightLabel').textContent='卫星影像'
+    el('status').textContent='Esri World Imagery'
+  }catch{
+    if(version!==revision)return
+    el('status').textContent='影像不可用'
+    el('note').textContent='右图是根据卫星影像手绘的主要屋面示意。左图可开关黄线，查看模型与屋面的差别。'
+  }
+}
+el('choose').onchange=e=>goto(Number(e.target.value))
+el('prev').onclick=()=>goto(current-1)
+el('next').onclick=()=>goto(current+1)
+el('front').onclick=()=>goto(current,'front')
+el('plan').onclick=()=>goto(current,'')
+el('side').onclick=()=>goto(current,'side')
+el('before').onclick=()=>goto(current,view,true)
+el('after').onclick=()=>goto(current,view,false)
+el('outline').onchange=e=>el('pair').classList.toggle('no-outline',!e.target.checked)
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();goto(current+(e.key==='ArrowLeft'?-1:1))}
+})
+addEventListener('hashchange',show)
+show()
+</script>
+</body>
+</html>

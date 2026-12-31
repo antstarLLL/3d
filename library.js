@@ -27,6 +27,38 @@ function libraryFloor(u,v){
     return stairLevel(v)
   return .26
 }
+function libraryPorticoFinish(base,area,shade){
+  const material=base.clone()
+  material.customProgramCacheKey=()=>base.customProgramCacheKey()+'-library-'+area
+  material.onBeforeCompile=(shader,renderer)=>{
+    base.onBeforeCompile(shader,renderer)
+    // Local occlusion reduces sky and reflected light while the shadow map
+    // and existing fixtures still supply direct sunlight and evening spill.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      vec3 porticoWorld=cameraPosition-vec3(dot(viewMatrix[0].xyz,vViewPosition),
+        dot(viewMatrix[1].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition));
+      vec2 portico=mat2(${libraryCos.toFixed(8)},${librarySin.toFixed(8)},
+        ${(-librarySin).toFixed(8)},${libraryCos.toFixed(8)})*(porticoWorld.xz-vec2(194.,-472.));
+      ${shade}
+      reflectedLight.indirectDiffuse*=1.-porticoShade;
+      reflectedLight.indirectSpecular*=1.-.8*porticoShade;
+    `)
+    if(area==='pier'){
+      shader.uniforms.wallPower=facadeLight
+      shader.fragmentShader=wallWash+'\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        outgoingLight+=(diffuseColor.rgb+.045)*vec3(1.32,.63,.20)*wash(porticoWorld)*wallPower;
+        #include <opaque_fragment>`)
+    }
+  }
+  return material
+}
+function libraryWindowRecess(x,y,z,w,h){
+  const head=y+h/2
+  for(const s of sides)box(0xb08461,x+s*(w/2+.067),y,z,.134,h+.21,.24,0,masonry)
+  box(0xa07655,x,head+.055,z,w+.28,.11,.26,0,masonry)
+  box(coping,x,head+.162,z,w+.46,.104,.36)
+}
 function libraryRoof(){
   const metal=new T.MeshStandardMaterial({color:0x4c5d68,metalness:.58,roughness:.39,envMapIntensity:.73})
   metal.defines.USE_UV=1
@@ -89,11 +121,18 @@ function library(){
             const y=3.28+k*4.48
             windowPane(x,y,1.12,1.31,3.32)
             part('casement',0x625546,x,y,1.29,1.31,3.32,.141,0,casing)
+            libraryWindowRecess(x,y,1.29,1.31,3.32)
             box(coping,x,y-1.73,1.28,1.72,.145,.41)
+            box(0xa17d63,x,y-1.83,1.25,1.58,.061,.32,0,masonry)
           }
-          windowPane(x,21.64,1.07,1.25,2.1)
+          const y=21.64
+          box(0xa7795d,x,y,1.04,1.64,2.37,.17,0,masonry)
+          windowPane(x,y,1.07,1.25,2.1)
+          part('casement',0x625546,x,y,1.22,1.25,2.1,.17,0,casing)
+          box(0xb1997e,x,y-1.07,1.15,1.65,.10,.38)
         }
         for(const y of [1.1,19.74,23.19])box(coping,0,y,1.16,42,.44,.61)
+        box(0xae8666,0,22.94,1.14,42,.081,.46,0,masonry)
         for(const x of [-20.51,20.51]){
           part('post',0x846c54,x,11.72,1.28,.102,22.8,.102,0,casing)
           for(let i=0;i<7;i++)box(0x655545,x,1.66+3.23*i,1.21,.25,.071,.44,0,casing)
@@ -181,6 +220,33 @@ function libraryEntrance(){
       c.fill()
     }
   }),roughness:.59})
+  const landing=libraryPorticoFinish(stoneFinish,'landing',`
+    float bay=abs(portico.x-clamp(floor(portico.x/5.28+.5),-4.,4.)*5.28);
+    float row=min(abs(portico.y-46.4),abs(portico.y-52.6));
+    float foot=length(max(vec2(bay,row)-.665,vec2(0.)));
+    float under=(1.-smoothstep(20.,23.4,abs(portico.x)))*(1.-smoothstep(48.,54.5,portico.y));
+    float backing=1.-smoothstep(45.78,47.08,portico.y);
+    float top=smoothstep(5.25,5.30,porticoWorld.y);
+    float porticoShade=top*(.22*under+.23*under*backing+.47*exp(-4.7*foot));`)
+  const pier=libraryPorticoFinish(dressedStone,'pier',`
+    float foot=1.-smoothstep(5.52,6.7,porticoWorld.y);
+    float head=smoothstep(12.65,14.33,porticoWorld.y);
+    float rear=1.-smoothstep(46.3,47.6,portico.y);
+    float baseJoint=exp(-12.*max(0.,porticoWorld.y-5.3));
+    float porticoShade=.27*foot+.42*head+.16*rear+.34*baseJoint;`)
+  const soffit=libraryPorticoFinish(stoneFinish,'soffit',`
+    float bay=abs(portico.x-clamp(floor(portico.x/5.28+.5),-4.,4.)*5.28);
+    float row=min(abs(portico.y-46.4),abs(portico.y-52.6));
+    float head=length(max(vec2(bay,row)-.665,vec2(0.)));
+    float rear=1.-smoothstep(45.55,49.8,portico.y);
+    float bottom=1.-smoothstep(14.34,14.48,porticoWorld.y);
+    float porticoShade=bottom*(.29*rear+.39*(1.-smoothstep(.02,1.12,head)));
+    // The two rows of recessed fixtures only illuminate the underside.
+    float lampZ=min(abs(portico.y-47.45),abs(portico.y-51.05));
+    vec2 lampDelta=vec2(2.64-bay,lampZ);
+    float ring=dot(lampDelta,lampDelta);
+    totalEmissiveRadiance+=vec3(1.,.55,.21)*wallPower*bottom*
+      (.37*exp(-ring*4.7)+.09*exp(-ring*.56));`)
   mark(0,41.5,64,8)
   box(0xc87c57,0,11.54,41,64,23.08,9,0,masonry)
   box(0x373e43,0,24,40,56,16,9)
@@ -207,16 +273,19 @@ function libraryEntrance(){
   }
   for(const [y,h,d] of [[31.06,.47,1.24],[31.98,1.4,1.3],[32.8,.34,2.14]])
     box(plaster,0,y,45.7,57.6,h,d)
+  box(0xa28a6c,0,30.985,45.91,57.43,.10,.86,0,masonry)
   for(let i=-22;i<=22;i++)box(coping,i*1.25,31.95,46.42,.25,1.25,.34)
   // Recessed doors, grey granite canopy, and two ranks of square piers.
   box(0xafa696,0,2.62,52.5,76,5.28,15,0,stoneFinish)
-  box(0xe8e0d2,0,5.13,52.5,76,.34,15,0,stoneFinish)
+  box(0xe8e0d2,0,5.13,52.5,76,.34,15,0,landing)
   // Recessed bronze framing between the doors and upper lights.
   box(0x29333a,0,9.96,45.56,42,9.43,.21,0,casing)
   box(0x535454,0,9.25,45.71,42.1,.135,.15,0,casing)
   // Panel joints, downlights and deep bronze surrounds below the canopy.
   for(let j=-12;j<=12;j++)box(0x565550,j*1.76,14.331,49.92,.035,.03,8.39)
   for(let j=0;j<6;j++)box(0x565550,0,14.33,46.1+j*1.47,44.5,.026,.033)
+  for(const s of sides)box(0x676660,s*22.16,14.316,49.9,.055,.047,8.82,0,casing)
+  box(0x676660,0,14.316,54.05,44.36,.047,.055,0,casing)
   for(const s of sides){
     box(0x776a54,0,14.309,49.6+s*3.67,44.4,.071,.26,0,casing)
     box(0xffd39d,0,14.27,49.6+s*3.67,44.28,.021,.113,0,lightMat)
@@ -227,9 +296,13 @@ function libraryEntrance(){
       // Recess the backing into the joints between the seven shaft courses.
       box(0x857c6f,x,9.96,z,.964,9.43,.964)
       const height=(14.09-5.86)/7
-      for(let k=0;k<7;k++)cutBlock(0xc6bfb1,x,5.86+height*(k+.5),z,1.02,height-.009,1.02)
-      for(const y of [5.61,14.34])cutBlock(0xe1dacc,x,y,z,1.33,.5,1.33)
-      for(const y of [5.89,14.06])cutBlock(0xb2a895,x,y,z,1.12,.105,1.12)
+      for(let k=0;k<7;k++){
+        const color=[0xc5bfb4,0xc8c2b7,0xc3beb5][(i+k+5)%3]
+        cutBlock(color,x,5.86+height*(k+.5),z,1.02,height-.009,1.02,0,pier)
+      }
+      cutBlock(0xd9d3c7,x,5.58,z,1.33,.56,1.33,0,pier)
+      cutBlock(0xe1dacc,x,14.34,z,1.33,.50,1.33,0,pier)
+      for(const y of [5.89,14.06])cutBlock(0xb2a895,x,y,z,1.12,.105,1.12,0,pier)
     }
     if(i<4){
       box(0x343e42,x+2.64,9.96,45.71,.115,9.44,.14,0,casing)
@@ -256,7 +329,7 @@ function libraryEntrance(){
       }
     }
   }
-  box(0x968e85,0,14.62,49.7,44.8,.56,9)
+  box(0xb0aaa0,0,14.62,49.7,44.8,.56,9,0,soffit)
   box(0xd0c9c1,0,15.77,49.7,45.6,1.94,9.3,0,stoneFinish)
   box(plaster,0,16.84,49.7,46.2,.27,9.65)
   for(const y of [14.87,16.59])box(0x81745e,0,y,54.385,45.72,.101,.144,0,casing)
@@ -503,8 +576,6 @@ function libraryFurniture(){
       outgoingLight+=diffuseColor.rgb*vec3(1.,.71,.45)*readingLight*strip;
       #include <opaque_fragment>`)
   }
-  forms.bikeWheel=new T.TorusGeometry(1,.061,7,36)
-  forms.bikeRim=new T.TorusGeometry(1,.023,5,36)
   for(const s of sides){
     const face=-s*PI/2
     for(const z of [85,100]){
@@ -564,6 +635,8 @@ function libraryFurniture(){
   }
 }
 function libraryBicycle(color,base=.26){
+  forms.bikeWheel??=new T.TorusGeometry(1,.061,7,36)
+  forms.bikeRim??=new T.TorusGeometry(1,.023,5,36)
   const y=base+.347
   for(const x of [-.544,.544]){
     part('bikeWheel',0x252827,x,y,0,.325,.325,.325)

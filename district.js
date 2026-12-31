@@ -40,16 +40,35 @@ function basin(name,y,material){
     const tangent=before.add(after).normalize()
     const width=outward/max(.72,tangent.dot(after))
     const point=(d,h)=>[a.x+d*tangent.z*width,y+h,a.z-d*tangent.x*width]
-    return [point(0,.08),point(.36,.08),point(.36,.055),point(3.54,.055),point(3.54,-.65)]
+    return [point(-.11,-.59),point(-.11,.08),point(.36,.08),point(.36,.055),point(3.54,.055),point(3.54,-.65)]
   })
-  const palette=[0xd0c5ac,0x938572,0xb7ac97,0x958876]
+  // Each strip shares the same metric distance along the shore. The
+  // capstone, its riser and the path keep separate normals at the lip.
+  const pos=[],uv=[],colors=[],across=[-.11,-.11,.36,.36,3.54,3.54]
+  const palette=[0x978c75,0xb4ad9c,0x847c6a,0xb6ac98,0x908572].map(rgb)
+  let along=0
   for(let j=0;j<pts.length;j++){
     const k=(j+1)%pts.length,a=pts[j],b=pts[k]
     // The stream empties into the lower basin through this break in the kerb.
     if(name==='泽湖2'&&a.x===456.2&&b.x===462.7)continue
-    beam(0x968a7a,[a.x,y-.24,a.z],[b.x,y-.24,b.z],.28,.63)
-    for(let i=0;i<palette.length;i++)quad(palette[i],edges[j][i],edges[k][i],edges[k][i+1],edges[j][i+1])
+    const end=along+a.distanceTo(b)
+    for(let i=0;i<palette.length;i++){
+      const color=palette[i]
+      for(const [q,r] of [[j,i],[k,i],[k,i+1],[j,i],[k,i+1],[j,i+1]]){
+        pos.push(...edges[q][r])
+        uv.push(across[r],q===j?along:end)
+        colors.push(color.r,color.g,color.b)
+      }
+      if(i===1||i===3){
+        indexFloorTriangle(edges[j][i],edges[k][i],edges[k][i+1],ring)
+        indexFloorTriangle(edges[j][i],edges[k][i+1],edges[j][i+1],ring)
+      }
+    }
+    along=end
   }
+  const shore=polygons(pos,colors,false,shoreFinish(material,y))
+  shore.userData.bank=true
+  shore.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
 }
 // The distant facade and the close-up shader share 256 units per bay.
 function elevationMap(residential,lit){
@@ -235,21 +254,35 @@ const urbanMaterials=[false,true].map(dorm=>{
 // individual stone panels inside that edge, leaving the path itself open.
 function tabletWalk(footprint){
   const edge=footprint.slice(7,18)
-  const line=new T.CatmullRomCurve3(edge.map(([x,z])=>V(x,0,z)))
+  // Offset the alignment before measuring the bays. Offsetting individual
+  // stones around the two tight bends made adjacent plinths overlap.
+  const boundary=new T.CatmullRomCurve3(edge.map(([x,z])=>V(x,0,z)))
+  const line=new T.CatmullRomCurve3(boundary.getSpacedPoints(5).map((p,i)=>{
+    const d=boundary.getTangentAt(i/5)
+    return p.addScaledVector(V(-d.z,0,d.x),3.78)
+  }))
   const spans=Math.floor(line.getLength()/3.65)
   const artwork=zehuTrail.tabletAtlas(spans)
   for(let i=0;i<spans;i++){
     const p=line.getPointAt((i+.5)/spans),d=line.getTangentAt((i+.5)/spans)
-    const x=p.x-3.78*d.z,z=p.z+3.78*d.x,y=ground(x,z)
-    frame(x,z,Math.atan2(d.x,d.z),()=>{
+    const y=ground(p.x,p.z)
+    frame(p.x,p.z,Math.atan2(d.x,d.z),()=>{
       mark(0,0,1.16,2.84)
-      box(granite,0,y-.25,0,1.16,1.12,2.84,0,stoneFinish)
-      box(0x756f61,0,y+.38,0,.86,.18,2.55,0,stoneFinish)
-      box(0x585954,0,y+1.42,0,.47,2.05,2.34,0,stoneFinish)
-      box(0x353b37,.23,y+1.45,0,.08,1.76,2.03,0,stoneFinish)
+      cutBlock(0x898779,0,y-.33,0,1.16,1.09,2.84)
+      cutBlock(0xb7b19d,0,y+.235,0,1.12,.12,2.79)
+      cutBlock(0x696b63,0,y+.38,0,.86,.18,2.55)
+      cutBlock(0x686b64,0,y+1.42,0,.47,2.05,2.34)
+      cutBlock(0x353b37,.23,y+1.45,0,.08,1.76,2.03)
+      for(const s of sides){
+        cutBlock(0x858578,.189,y+1.45,s*1.093,.253,1.93,.152)
+        cutBlock(0x9f9c8d,.189,y+1.45+s*.92,0,.254,.103,2.03)
+        cutBlock(0x999684,0,y+.47,s*1.014,.69,.119,.351)
+      }
       artwork.panel(i)
-      box(0x918675,0,y+2.47,0,.73,.14,2.51,0,stoneFinish)
-      box(0x776c5c,0,y+2.59,0,.52,.13,2.38,0,stoneFinish)
+      cutBlock(0xaaa491,0,y+2.47,0,.79,.14,2.59)
+      cutBlock(0x766e61,0,y+2.59,0,.56,.135,2.41)
+      zehuTrail.readingPath.push(world(3.44,0))
+      if(i===spans-1)zehuTrail.poemView.push(...world(3.6,-.35),angle+PI/2+.097,.116,1.59)
     })
   }
   artwork.finish()
@@ -260,6 +293,13 @@ function campusArchitecture(){
     if(footprint.length<3)continue
     const b=bounds(footprint)
     const floors=/碑廊|晚翠园|温室/.test(name)?1:/食堂|校史馆/.test(name)?3:dorm?6:pick([4,5,5,6])
+    const wings=collegeExteriors.sites.get(name)
+    if(wings){
+      for(const wing of wings)mapSolids.push({...bounds(wing.ring),name})
+      // Match the old parcel's tint, roof colour and five equipment positions.
+      for(let i=0;i<12;i++)rand()
+      continue
+    }
     if(name===softwareSchool.name){
       // The rear hall is separate at ground level. Walk under the link.
       for(const ring of [softwareSchool.outline,softwareSchool.yard.annex])mapSolids.push({...bounds(ring),name})
@@ -296,7 +336,13 @@ function campusArchitecture(){
     // source parcel so splitting a court does not reshuffle the district.
     const tint=rgb(pick([0xffe8cf,0xe7ede9,0xf6ece3,0xffdbc6,0xece7d4]))
     const color=pick(dorm?[0x58616b,0x5f6d77,0x8f5744]:[0xa2543b,0xaf604b,0xba6f53,0x9f634f])
-    const roofs=rings.map(ring=>drawWing(ring,dorm,floors,tint,color))
+    const hospital=name==='云大校医院'
+    const roofs=rings.map((ring,i)=>drawWing(ring,dorm,hospital&&i===1?2:floors,tint,color))
+    if(hospital){
+      campusCourts.hospitalRoof(rings,roofs)
+      for(let i=0;i<10;i++)rand()
+      continue
+    }
     for(let j=0;j<5;j++){
       const xx=range(b.l+5,b.r-5),zz=range(b.s+5,b.n-5)
       const i=rings.findIndex(ring=>sides.every(dx=>sides.every(dz=>containsPoint(xx+dx*2.67,zz+dz*1.7,ring))))
@@ -345,6 +391,7 @@ function campusArchitecture(){
     for(let k=0;k<cap.length;k+=9)triangle(color,cap.slice(k,k+3),cap.slice(k+3,k+6),cap.slice(k+6,k+9))
     return roofHeight
   }
+  collegeExteriors.build()
   campusCourts.build()
   studentDistrict()
   for(let j=0;j<walls.length;j++){
@@ -361,6 +408,17 @@ function streetAlignment(line){
   // Align only the affected links. Keep the original nodes for the hill
   // viewpoints and the roads that meet the back of Mingyuan.
   const [x,z]=line[0]
+  // End the narrow axial footpath before the north gate's shuttle lane.
+  if(line===campusRoads[158][1])return [...line.slice(0,-1),[-1,419.8]]
+  // Leave the west gate's central apron clear and bring its two vehicle
+  // approaches up to the shoulders, beyond the two gatehouses.
+  const west=campusGates[2]
+  if(line===campusRoads[172][1])return [gateXZ(west,-1,-51),line.at(-1)]
+  if(line===campusRoads[1][1])return [...line.slice(0,-2),gateXZ(west,21.5,-12.5),gateXZ(west,20.6,-2.5)]
+  if(line===campusRoads[192][1])return [[20.6,-2.5],[20.7,5],[20.8,10.5],[20.2,18]].map(p=>gateXZ(west,...p))
+  if(line===campusRoads[38][1])return [gateXZ(campusGates[3],3.8,-19),...line.slice(1)]
+  // Taper the east avenue into the forecourt before the two lanes separate.
+  if(x===-1066.9&&z===-420.5)return [...line.slice(0,-1),gateXZ(campusGates[1],0,eastSections[0][0])]
   // Join the existing perimeter drive instead of cutting across the museum steps.
   if(x===44.7&&z===268.6)return [line[0],line[1],[138,272.2],[167,279],[179.9,271]]
   if(x===77&&z===-32.7)return [line[0],[76,-24],[73,-21]]
@@ -382,10 +440,11 @@ function streetAlignment(line){
   return line
 }
 function routes(){
+  const east=campusGates[1],[entryX,entryZ]=gateXZ(east,0,34)
   for(const [width,source] of campusRoads){
     const ring=streetAlignment(source)
-    // The southern footway is incorporated into the new road cross section.
-    if(ring===southernFootway)continue
+    // The divided street and south-2 ramp replace these two centre lines.
+    if(ring===southernFootway||ring===campusRoads[22][1])continue
     // The old straight spur ended inside the new split driveway.
     if(ring.length===2&&ring[0][0]===campusGates[1].x&&ring[0][1]===campusGates[1].z)continue
     const pts=[]
@@ -401,7 +460,11 @@ function routes(){
     // Only the walking apron crosses the retaining walls of the ceremonial stairs.
     let segment=[]
     for(const p of [...pts,null]){
-      if(p&&!(abs(p.x)<89&&p.z>11&&p.z<224)){
+      // Stop the raised footway before it crosses the gate driveways.
+      const acrossEntry=p&&ring===campusRoads[27][1]&&(
+        hypot(p.x-entryX,p.z-entryZ)<41||campusGates.slice(2).some(g=>
+          hypot(p.x-g.x,p.z-g.z)<(g.key==='west'?34:14)))
+      if(p&&!acrossEntry&&!(abs(p.x)<89&&p.z>11&&p.z<224)){
         segment.push(p);continue
       }
       if(segment.length>1)pave(segment,width,main)
@@ -410,6 +473,12 @@ function routes(){
   }
   // Main ceremonial axis, secondary lanes and the forecourt of the east entrance.
   path([[0,224],[0,283],[0,342],[0,420]],40)
+  // Lakeside walk outside the straight of the east track. It meets the
+  // existing shoreline paving at both ends, beyond the two bends.
+  path([[-67,-58],[-63,-49],[-62,-26],[-64,7],[-63,38],[-59,58],[-50,72],[-47,92]].map(([u,v])=>{
+    const [x,,z]=eastTrackPoint(u,0,v)
+    return [x,z]
+  }),3.35)
   gatePaths()
   for(const walk of campusCourts.walks)path(walk,3.6)
   path([museum.at(3,32),museum.at(3,41),museum.at(0,53)],5.6)

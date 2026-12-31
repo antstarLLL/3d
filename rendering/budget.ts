@@ -56,7 +56,7 @@ namespace CampusRender {
     }
   }
 
-  type Batch={mesh:THREE.InstancedMesh;counts:number[];detail:boolean}
+  type Batch={mesh:THREE.InstancedMesh;counts:number[];limit:number;near:THREE.BufferGeometry}
   export class DetailManager {
     private readonly parts:Batch[]=[]
     private readonly terrain:{mesh:THREE.Mesh;index:THREE.BufferAttribute[];x:number;z:number;half:number}[]=[]
@@ -89,7 +89,8 @@ namespace CampusRender {
       mesh.computeBoundingBox()
       mesh.boundingSphere=mesh.boundingBox!.getBoundingSphere(new THREE.Sphere())
       mesh.frustumCulled=true
-      this.parts.push({mesh,counts,detail:shape==='casement'})
+      const limit=geo.userData.maxDistance??(shape==='casement'?285:Infinity)
+      this.parts.push({mesh,counts,limit,near:geo})
       return mesh
     }
 
@@ -137,8 +138,16 @@ namespace CampusRender {
       for(const b of this.parts){
         const distance=b.mesh.boundingBox!.distanceToPoint(eye)*factor
         const count=b.counts[distance>1160?0:distance>655?1:distance>305?2:3]
-        b.mesh.visible=count>0&&(!b.detail||distance<285)
-        if(b.mesh.visible)b.mesh.count=count
+        b.mesh.visible=count>0&&distance<b.limit
+        if(!b.mesh.visible)continue
+        b.mesh.count=count
+        // Optional static substitutes share instance transforms and fit
+        // inside the original bounds. Hysteresis avoids popping on a turn.
+        const far=b.near.userData.far
+        if(far){
+          const threshold=far.distance+(b.mesh.geometry===b.near?12:0)
+          b.mesh.geometry=distance>threshold?far.geometry:b.near
+        }
       }
       for(const b of this.terrain){
         const dist=Math.hypot(Math.max(0,Math.abs(eye.x-b.x)-b.half),eye.y,

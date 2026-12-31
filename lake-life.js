@@ -1,3 +1,31 @@
+function lakeGeometry(){
+  const positions=[],colors=[],indices=[]
+  return {
+    strip(rows,segments,vertex,reverse=false){
+      const start=positions.length/3
+      rows.forEach((row,j)=>{
+        for(let i=0;i<segments;i++){
+          const a=TAU*i/segments
+          const [x,y,z,c]=vertex(row,cos(a),sin(a))
+          positions.push(x,y,z);colors.push(c.r,c.g,c.b)
+          if(!j)continue
+          const n=start+(j-1)*segments+i,k=start+(j-1)*segments+(i+1)%segments
+          if(reverse)indices.push(n,n+segments,k,k,n+segments,k+segments)
+          else indices.push(n,k,n+segments,k,k+segments,n+segments)
+        }
+      })
+    },
+    finish(){
+      const geometry=new T.BufferGeometry()
+      geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+      geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+      geometry.setIndex(indices)
+      geometry.computeVertexNormals()
+      return geometry
+    }
+  }
+}
+
 // Two circuits over the first Zehu basin. The low circuit stays on the
 // water side of the pavilions and the upper one climbs over the far shore.
 const updateLakeLife=(()=>{
@@ -20,36 +48,8 @@ const updateLakeLife=(()=>{
   const seasonCount=[5,4,5,3],seasonHeight=[0,.2,.65,-.35]
   const eyeLimit=V(368,-20,396),flightBounds=new T.Sphere(V(396,-10,365),67)
 
-  function geometryBuilder(){
-    const positions=[],colors=[],indices=[]
-    return {
-      strip(rows,segments,vertex,reverse=false){
-        const start=positions.length/3
-        rows.forEach((row,j)=>{
-          for(let i=0;i<segments;i++){
-            const a=TAU*i/segments
-            const [x,y,z,c]=vertex(row,cos(a),sin(a))
-            positions.push(x,y,z);colors.push(c.r,c.g,c.b)
-            if(!j)continue
-            const n=start+(j-1)*segments+i,k=start+(j-1)*segments+(i+1)%segments
-            if(reverse)indices.push(n,n+segments,k,k,n+segments,k+segments)
-            else indices.push(n,k,n+segments,k,k+segments,n+segments)
-          }
-        })
-      },
-      finish(){
-        const geometry=new T.BufferGeometry()
-        geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-        geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-        geometry.setIndex(indices)
-        geometry.computeVertexNormals()
-        return geometry
-      }
-    }
-  }
-
   function bodyGeometry(){
-    const builder=geometryBuilder()
+    const builder=lakeGeometry()
     const white=rgb(0xf1eee5),gray=rgb(0xa6aeb4),head=rgb(0xf2f1e9)
     const bill=rgb(0xbe954c),eye=rgb(0x272b2e)
     // Cross sections along the bird's forward axis (+z).
@@ -73,7 +73,7 @@ const updateLakeLife=(()=>{
   }
 
   function wingGeometry(side,outer){
-    const builder=geometryBuilder()
+    const builder=lakeGeometry()
     const back=rgb(0xa0aab3),belly=rgb(0xe8e6de),primary=rgb(0x323840)
     // Span, height, leading and trailing edges, thickness, and primary pigment.
     const rows=outer?[
@@ -152,6 +152,7 @@ const updateLakeLife=(()=>{
 
   return (camera,time,season,night)=>{
     const eye=camera.position
+    zehuSwim.update(eye,time)
     flock.visible=eye.y<-6&&eye.distanceToSquared(eyeLimit)<89**2
     if(!flock.visible)return
     if(!flock.parent)scene.add(flock)
